@@ -14,6 +14,16 @@ function JobCard({ job }) {
   return (
     <article className="bg-white/90 backdrop-blur-sm rounded-[1.75rem] border border-slate-200/80 p-5 shadow-lg shadow-slate-200/40 card-lift flex flex-col justify-between gap-4 animate-fade-up">
       <div className="space-y-2.5">
+        {job.photoMediumUrl && (
+          <a href={job.photoUrl || job.photoMediumUrl} target="_blank" rel="noreferrer" className="block -mx-1 -mt-1" aria-label="Open the reference photo">
+            <img
+              src={job.photoMediumUrl}
+              alt={`Reference photo for ${job.title}`}
+              loading="lazy"
+              className="w-full h-40 object-cover rounded-2xl border border-slate-200/80 bg-slate-100"
+            />
+          </a>
+        )}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-gradient-to-r from-teal-50 to-emerald-50 text-[#0F5257] border border-teal-200/80 shadow-sm">
             {job.category}

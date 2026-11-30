@@ -32,7 +32,7 @@ function Navbar() {
           </Link>
 
           {/* Desktop navigation */}
-          <nav className="hidden lg:flex items-center gap-1 text-sm font-semibold text-slate-600 bg-slate-100/60 p-1 rounded-full" aria-label="Main Navigation">
+          <nav className="hidden lg:flex items-center gap-1 text-sm font-semibold text-slate-600 bg-slate-300/60 p-1 rounded-full" aria-label="Main Navigation">
             {(user?.role === 'admin' ? [...links, { to: '/admin', label: 'Admin' }] : links).map(({ to, label }) => (
               <NavLink
                 key={to}

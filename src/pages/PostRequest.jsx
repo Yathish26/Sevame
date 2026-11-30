@@ -7,6 +7,7 @@ const INITIAL = {
   category: 'Quick jobs',
   title: '',
   description: '',
+  photo: '', // compressed JPEG data URL, sent with the task and uploaded by the backend
   photoName: '',
   area: 'Bejai',
   radius: 5,
@@ -23,14 +24,69 @@ const backBtn = 'py-3 rounded-full text-sm font-bold bg-white border border-slat
 const labelCls = 'block text-xs font-bold text-slate-700 mb-1'
 const fieldCls = 'field px-4 py-3 rounded-2xl'
 
+const PHOTO_MAX_SIDE = 1600
+const PHOTO_MAX_INPUT_BYTES = 15 * 1024 * 1024
+
+// Shrinks a picked photo to at most 1600px on its longest side as a JPEG data URL,
+// so phone photos (often 5–10 MB) upload fast and stay under the server's 3 MB limit.
+function compressPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl)
+      const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = '#fff' // transparent PNGs get a white background instead of black
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+      resolve(canvas.toDataURL('image/jpeg', 0.82))
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl)
+      reject(new Error('That file could not be read as an image. Try a JPG or PNG.'))
+    }
+    img.src = objectUrl
+  })
+}
+
 function PostRequest() {
   const { postTask, showToast, requireLogin } = useApp()
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
   const [form, setForm] = useState(INITIAL)
   const [publishing, setPublishing] = useState(false)
+  const [photoBusy, setPhotoBusy] = useState(false)
 
   const update = (key, value) => setForm((f) => ({ ...f, [key]: value }))
+
+  const pickPhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = '' // lets the same file be picked again after removing it
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      showToast('Please choose an image file (JPG, PNG or WebP).', 'warn')
+      return
+    }
+    if (file.size > PHOTO_MAX_INPUT_BYTES) {
+      showToast('That photo is too large (max 15 MB).', 'warn')
+      return
+    }
+    setPhotoBusy(true)
+    try {
+      const photo = await compressPhoto(file)
+      setForm((f) => ({ ...f, photo, photoName: file.name }))
+    } catch (err) {
+      showToast(err.message, 'error')
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
+  const removePhoto = () => setForm((f) => ({ ...f, photo: '', photoName: '' }))
 
   const goStep = (next) => {
     if (next === 3 && (!form.title.trim() || !form.description.trim())) {
@@ -62,11 +118,17 @@ function PostRequest() {
         urgency: form.urgency,
         deadline: form.deadline.trim() || 'Tomorrow',
         consent: true,
+        photo: form.photo || undefined,
       })
       setForm(INITIAL)
       setStep(1)
-      showToast(`Task "${task.title}" published live to Mangaluru feed!`, 'success')
-      navigate('/')
+      showToast(
+        task.status === 'pending'
+          ? `"${task.title}" submitted! It goes live on the feed once our team approves it.`
+          : `Task "${task.title}" published live to Mangaluru feed!`,
+        'success',
+      )
+      navigate(task.status === 'pending' ? '/profile' : '/')
     } catch (err) {
       showToast(err.message, 'error')
     } finally {
@@ -157,16 +219,36 @@ function PostRequest() {
               <label htmlFor="wizPhoto" className="block text-xs font-bold text-slate-800">
                 Reference Photo (Optional)
               </label>
-              <input
-                id="wizPhoto"
-                type="file"
-                accept="image/*"
-                onChange={(e) => update('photoName', e.target.files?.[0]?.name || '')}
-                className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#0F5257] file:text-white hover:file:bg-teal-900 file:transition-colors file:cursor-pointer cursor-pointer"
-              />
-              <p className="text-[11px] text-slate-500">
-                {form.photoName ? `Selected: ${form.photoName} (photo uploads are coming soon — not sent yet)` : 'Upload an item or venue reference photo (no personal IDs).'}
-              </p>
+              {form.photo ? (
+                <div className="flex items-start gap-3">
+                  <img src={form.photo} alt="Selected reference" className="w-28 h-28 object-cover rounded-xl border border-slate-200 shadow-sm" />
+                  <div className="min-w-0 space-y-2">
+                    <p className="text-xs font-semibold text-slate-700 break-all">{form.photoName}</p>
+                    <p className="text-[11px] text-slate-500">Uploaded when you publish the task.</p>
+                    <button
+                      type="button"
+                      onClick={removePhoto}
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-rose-700 hover:bg-rose-50 transition-colors"
+                    >
+                      Remove photo
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <input
+                    id="wizPhoto"
+                    type="file"
+                    accept="image/*"
+                    disabled={photoBusy}
+                    onChange={pickPhoto}
+                    className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#0F5257] file:text-white hover:file:bg-teal-900 file:transition-colors file:cursor-pointer cursor-pointer disabled:opacity-60"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    {photoBusy ? 'Preparing photo…' : 'Upload an item or venue reference photo (no personal IDs).'}
+                  </p>
+                </>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3 pt-2">
               <button type="button" onClick={() => goStep(1)} className={backBtn}>
@@ -310,7 +392,7 @@ function PostRequest() {
                 disabled={publishing}
                 className="py-3 rounded-full text-sm font-extrabold bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 shadow-lg shadow-amber-500/25 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60"
               >
-                {publishing ? 'Publishing…' : 'Publish Task'}
+                {publishing ? (form.photo ? 'Uploading photo…' : 'Submitting…') : 'Submit for Approval'}
               </button>
             </div>
           </div>

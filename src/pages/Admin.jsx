@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/app-context.js'
 import { ADMIN_LOGOUT_EVENT, adminApi, getAdminToken, setAdminToken } from '../lib/api.js'
 import DailyBarChart from '../components/admin/DailyBarChart.jsx'
+import { PolicyDocument, setCachedPolicy } from '../components/PolicyContent.jsx'
+import { POLICY_DEFAULTS, POLICY_PLACEHOLDERS } from '../data/policyDefaults.js'
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
+  { key: 'approvals', label: 'Approvals' },
   { key: 'users', label: 'Users' },
   { key: 'tasks', label: 'Tasks' },
   { key: 'tickets', label: 'Tickets' },
   { key: 'sos', label: 'SOS Alerts' },
+  { key: 'policies', label: 'Policies' },
   { key: 'panel', label: 'Panel' },
 ]
 
@@ -22,6 +26,8 @@ const fmtNum = (n) => (n ?? 0).toLocaleString('en-IN')
 
 // Status chips always carry a text label, never colour alone.
 const CHIP = {
+  pending: 'bg-violet-50 text-violet-800 border-violet-200',
+  rejected: 'bg-rose-50 text-rose-800 border-rose-200',
   open: 'bg-sky-50 text-sky-800 border-sky-200',
   accepted: 'bg-amber-50 text-amber-900 border-amber-200',
   completed: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -156,9 +162,14 @@ function Overview({ goTo }) {
 
   return (
     <div className="space-y-6">
-      {(sos.open > 0 || tickets.Open > 0) && (
+      {(sos.open > 0 || tickets.Open > 0 || tasks.pending > 0) && (
         <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center gap-3 text-sm text-rose-900">
           <span className="font-extrabold">⚠ Needs attention:</span>
+          {tasks.pending > 0 && (
+            <button type="button" onClick={() => goTo('approvals')} className="font-bold underline">
+              {tasks.pending} request{tasks.pending > 1 ? 's' : ''} awaiting approval
+            </button>
+          )}
           {sos.open > 0 && (
             <button type="button" onClick={() => goTo('sos')} className="font-bold underline">
               {sos.open} unhandled SOS alert{sos.open > 1 ? 's' : ''}
@@ -180,7 +191,12 @@ function Overview({ goTo }) {
       </Group>
 
       <Group title="Tasks">
-        <Stat label="Total tasks" value={fmtNum(tasks.total)} hint={`+${fmtNum(tasks.new7d)} in last 7 days`} tone="text-[#0F5257]" />
+        <Stat
+          label="Total tasks"
+          value={fmtNum(tasks.total)}
+          hint={`+${fmtNum(tasks.new7d)} in last 7 days · ${fmtNum(tasks.pending)} awaiting approval · ${fmtNum(tasks.rejected)} rejected`}
+          tone="text-[#0F5257]"
+        />
         <Stat label="Open" value={fmtNum(tasks.open)} hint={`₹${fmtNum(rewards.open)} in rewards`} />
         <Stat label="In progress" value={fmtNum(tasks.accepted)} hint={`₹${fmtNum(rewards.accepted)} in rewards`} />
         <Stat label="Completed" value={fmtNum(tasks.completed)} hint={`₹${fmtNum(rewards.completed)} paid out · ${fmtNum(tasks.cancelled)} cancelled`} />
@@ -359,6 +375,8 @@ function TasksTab() {
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search ID, title, area or category…" className={fieldCls} aria-label="Search tasks" />
         <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${fieldCls} sm:w-44`} aria-label="Filter by status">
           <option value="">All statuses</option>
+          <option value="pending">Awaiting approval</option>
+          <option value="rejected">Rejected</option>
           <option value="open">Open</option>
           <option value="accepted">In progress</option>
           <option value="completed">Completed</option>
@@ -388,11 +406,17 @@ function TasksTab() {
                   <p className="text-slate-500">
                     {t.id} · {t.category} · {t.urgency}
                   </p>
+                  {t.photoUrl && (
+                    <a href={t.photoUrl} target="_blank" rel="noreferrer" className="font-bold text-[#0F5257] hover:underline">
+                      📷 View photo
+                    </a>
+                  )}
                 </td>
                 <td className="py-2.5 px-2">{t.area}</td>
                 <td className="py-2.5 px-2 text-right font-bold">₹{fmtNum(t.reward)}</td>
                 <td className="py-2.5 px-2">
-                  <Chip tone={t.status}>{t.status === 'accepted' ? 'in progress' : t.status}</Chip>
+                  <Chip tone={t.status}>{t.status === 'accepted' ? 'in progress' : t.status === 'pending' ? 'awaiting approval' : t.status}</Chip>
+                  {t.status === 'rejected' && t.rejectionReason && <p className="mt-1 text-rose-700">{t.rejectionReason}</p>}
                   {t.rating && <p className="mt-1 text-amber-600 font-bold">{t.rating}★</p>}
                 </td>
                 <td className="py-2.5 px-2">
@@ -401,7 +425,7 @@ function TasksTab() {
                 </td>
                 <td className="py-2.5 px-2 whitespace-nowrap">{fmtDate(t.createdAt)}</td>
                 <td className="py-2.5 px-2 text-right">
-                  {(t.status === 'open' || t.status === 'accepted') && (
+                  {['pending', 'open', 'accepted'].includes(t.status) && (
                     <button type="button" onClick={() => cancel(t)} className={`${smallBtn} bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100`}>
                       Take down
                     </button>
@@ -413,6 +437,156 @@ function TasksTab() {
         </table>
       </div>
       <ListFooter list={list} />
+    </div>
+  )
+}
+
+/* ---------------- Approvals ---------------- */
+
+// New requests wait here (status "pending") until an admin approves them onto the public feed.
+function ApprovalsTab() {
+  const { showToast, refreshJobs } = useApp()
+  const list = usePagedList('/admin/tasks', 'tasks', 'status=pending')
+  const [busyId, setBusyId] = useState(null)
+  const [rejecting, setRejecting] = useState(null) // task id whose reject form is open
+  const [reason, setReason] = useState('')
+
+  const drop = (id) => list.setItems((items) => items.filter((x) => x.id !== id))
+
+  const approve = async (t) => {
+    setBusyId(t.id)
+    try {
+      const data = await adminApi(`/admin/tasks/${encodeURIComponent(t.id)}/approve`, { method: 'POST' })
+      drop(t.id)
+      refreshJobs() // show it on the public feed straight away
+      showToast(data.message, 'success')
+    } catch (err) {
+      showToast(err.message, 'error')
+      if (err.status === 409) drop(t.id) // already handled elsewhere
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const reject = async (t) => {
+    setBusyId(t.id)
+    try {
+      const data = await adminApi(`/admin/tasks/${encodeURIComponent(t.id)}/reject`, { method: 'POST', body: { reason: reason.trim() } })
+      drop(t.id)
+      setRejecting(null)
+      setReason('')
+      showToast(data.message, 'success')
+    } catch (err) {
+      showToast(err.message, 'error')
+      if (err.status === 409) drop(t.id)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <div className={`${card} p-4 sm:p-6 space-y-4`}>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-extrabold text-slate-900 font-display">Requests awaiting approval</h2>
+          <p className="text-xs text-slate-600">Approved requests go live on the public feed. Rejected ones stay private, and the poster sees your reason.</p>
+        </div>
+        <button type="button" onClick={list.reload} className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}>
+          Refresh
+        </button>
+      </div>
+      <p className="text-xs font-semibold text-slate-500">{fmtNum(list.total)} pending</p>
+
+      <div className="space-y-3">
+        {list.items.map((t) => {
+          const busy = busyId === t.id
+          return (
+            <div key={t.id} className="p-4 rounded-2xl border border-violet-200 bg-violet-50/40 space-y-3">
+              <div className="flex flex-col sm:flex-row gap-4">
+                {t.photoMediumUrl && (
+                  <a href={t.photoUrl || t.photoMediumUrl} target="_blank" rel="noreferrer" className="shrink-0" aria-label="Open the reference photo">
+                    <img src={t.photoMediumUrl} alt="" loading="lazy" className="w-full sm:w-40 h-40 object-cover rounded-xl border border-slate-200 bg-slate-100" />
+                  </a>
+                )}
+                <div className="min-w-0 flex-1 space-y-1.5 text-xs">
+                  <p className="font-extrabold text-slate-900 text-sm">{t.title}</p>
+                  <p className="text-slate-500">
+                    {t.id} · {t.category} · {t.urgency} urgency · submitted {fmtDate(t.createdAt)}
+                  </p>
+                  <p className="text-slate-800 whitespace-pre-wrap break-words">{t.description}</p>
+                  <div className="flex flex-wrap gap-1.5 pt-1 font-bold">
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200">📍 {t.area} · {t.coverageKm} km</span>
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200">
+                      ₹{fmtNum(t.reward)} (max ₹{fmtNum(t.maxBudget ?? t.reward)})
+                    </span>
+                    {t.deadline && <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200">⏰ {t.deadline}</span>}
+                  </div>
+                  <p className="text-slate-700 pt-1">
+                    Posted by <strong>{t.poster}</strong>
+                    {t.posterTrust != null && ` · Trust ${t.posterTrust}/30`}
+                    {t.posterKyc ? ' · ✓ KYC' : ' · KYC pending'}
+                  </p>
+                </div>
+              </div>
+
+              {rejecting === t.id ? (
+                <div className="space-y-2">
+                  <label htmlFor={`reject-${t.id}`} className="block text-xs font-bold text-slate-700">
+                    Reason (shown to the poster, optional)
+                  </label>
+                  <textarea
+                    id={`reject-${t.id}`}
+                    rows={2}
+                    maxLength={300}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="e.g., Prohibited item, missing details, unsafe venue…"
+                    className={`${fieldCls} w-full text-xs`}
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" disabled={busy} onClick={() => reject(t)} className={`${smallBtn} bg-rose-700 text-white hover:bg-rose-800`}>
+                      {busy ? 'Rejecting…' : 'Confirm reject'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setRejecting(null)
+                        setReason('')
+                      }}
+                      className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" disabled={busy} onClick={() => approve(t)} className={`${smallBtn} bg-emerald-600 text-white hover:bg-emerald-700`}>
+                    {busy ? 'Approving…' : '✓ Approve & publish'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setRejecting(t.id)
+                      setReason('')
+                    }}
+                    className={`${smallBtn} bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100`}
+                  >
+                    ✕ Reject
+                  </button>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {list.status === 'ready' && list.items.length === 0 ? (
+        <p className="text-center text-sm text-slate-500 py-6">🎉 No requests waiting for approval.</p>
+      ) : (
+        <ListFooter list={list} />
+      )}
     </div>
   )
 }
@@ -711,6 +885,251 @@ function PanelTab() {
   )
 }
 
+/* ---------------- Policies (Privacy Policy / Terms) ---------------- */
+
+const POLICY_TABS = [
+  { type: 'privacy', label: 'Privacy Policy', path: '/privacy-policy' },
+  { type: 'terms', label: 'Terms & Conditions', path: '/terms-and-conditions' },
+]
+const POLICY_MAX_LENGTH = 100000 // same limit as the backend
+
+function PoliciesTab() {
+  const { showToast } = useApp()
+  const [type, setType] = useState('privacy')
+  const [policy, setPolicy] = useState(null) // { content, updatedAt, updatedBy } from the server
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [mode, setMode] = useState('edit') // small screens only: 'edit' | 'preview'
+  const [confirmReset, setConfirmReset] = useState(false)
+  const textareaRef = useRef(null)
+  const meta = POLICY_TABS.find((p) => p.type === type)
+
+  const load = useCallback(async (nextType) => {
+    setError('')
+    setPolicy(null)
+    try {
+      const data = await adminApi(`/admin/policies/${nextType}`)
+      setPolicy(data.policy)
+      setText(data.policy.content || POLICY_DEFAULTS[nextType])
+    } catch (err) {
+      setError(err.message)
+    }
+  }, [])
+
+  useEffect(() => {
+    load(type)
+  }, [load, type])
+
+  const savedText = policy ? policy.content || POLICY_DEFAULTS[type] : ''
+  const dirty = !!policy && text !== savedText
+
+  const switchType = (next) => {
+    if (next === type) return
+    if (dirty && !window.confirm('You have unsaved changes. Discard them?')) return
+    setConfirmReset(false)
+    setType(next)
+  }
+
+  const applySaved = (saved, message) => {
+    setPolicy(saved)
+    setText(saved.content || POLICY_DEFAULTS[type])
+    setCachedPolicy(type, saved) // update the live pages straight away
+    showToast(message, 'success')
+  }
+
+  const save = async () => {
+    if (!text.trim()) {
+      showToast('The policy text cannot be empty.', 'error')
+      return
+    }
+    setBusy(true)
+    try {
+      const data = await adminApi(`/admin/policies/${type}`, { method: 'PUT', body: { content: text } })
+      applySaved(data.policy, data.message)
+    } catch (err) {
+      showToast(err.message, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const resetToDefault = async () => {
+    setBusy(true)
+    try {
+      const data = await adminApi(`/admin/policies/${type}`, { method: 'DELETE' })
+      applySaved(data.policy, data.message)
+    } catch (err) {
+      showToast(err.message, 'error')
+    } finally {
+      setBusy(false)
+      setConfirmReset(false)
+    }
+  }
+
+  // Inserts a {{placeholder}} at the cursor.
+  const insert = (snippet) => {
+    const el = textareaRef.current
+    const start = el ? el.selectionStart : text.length
+    const end = el ? el.selectionEnd : text.length
+    setText((t) => t.slice(0, start) + snippet + t.slice(end))
+    requestAnimationFrame(() => {
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(start + snippet.length, start + snippet.length)
+    })
+  }
+
+  return (
+    <div className={`${card} p-4 sm:p-6 space-y-5`}>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-extrabold text-slate-900 font-display">Legal Policies</h2>
+          <p className="text-xs text-slate-600">Edit the text shown on the public Privacy Policy and Terms &amp; Conditions pages. Saved in the database.</p>
+        </div>
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Policy">
+          {POLICY_TABS.map((p) => (
+            <button
+              key={p.type}
+              type="button"
+              role="tab"
+              aria-selected={type === p.type}
+              onClick={() => switchType(p.type)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+                type === p.type ? 'bg-[#0F5257] text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {error ? (
+        <p className="text-sm text-rose-700">
+          {error}{' '}
+          <button type="button" onClick={() => load(type)} className="font-bold underline">
+            Retry
+          </button>
+        </p>
+      ) : !policy ? (
+        <div className="h-96 rounded-2xl bg-slate-100/80 animate-pulse" aria-label="Loading policy" />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <p className="text-slate-500">
+              {policy.content ? (
+                <>
+                  Custom text · last saved {fmtDate(policy.updatedAt)}
+                  {policy.updatedBy ? ` by ${policy.updatedBy}` : ''}
+                </>
+              ) : (
+                'Showing the built-in default text — edit and save to replace it.'
+              )}
+              {dirty && <span className="ml-2 font-bold text-amber-700">● Unsaved changes</span>}
+            </p>
+            <Link to={meta.path} target="_blank" className="font-bold text-[#0F5257] hover:underline">
+              View live page ↗
+            </Link>
+          </div>
+
+          {/* On small screens one pane at a time; side by side from lg up. */}
+          <div className="flex gap-1 p-1 rounded-full bg-slate-100/80 w-fit lg:hidden">
+            {['edit', 'preview'].map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                aria-pressed={mode === m}
+                className={`px-4 py-1 rounded-full text-xs font-bold capitalize transition-all ${mode === m ? 'bg-white text-[#0F5257] shadow-sm' : 'text-slate-600'}`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-4">
+            <div className={`space-y-2 ${mode === 'preview' ? 'hidden lg:block' : ''}`}>
+              <label htmlFor="policy-text" className="block text-xs font-bold text-slate-700">
+                {meta.label} text
+              </label>
+              <textarea
+                id="policy-text"
+                ref={textareaRef}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                maxLength={POLICY_MAX_LENGTH}
+                spellCheck
+                className={`${fieldCls} w-full min-h-[28rem] font-mono text-xs leading-relaxed resize-y`}
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-slate-500">Insert:</span>
+                {POLICY_PLACEHOLDERS.map(([token, label]) => (
+                  <button key={token} type="button" onClick={() => insert(token)} title={token} className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                <strong>Formatting:</strong> <code>## Heading</code> starts a new section card · <code>### Sub-heading</code> · <code>- item</code> or{' '}
+                <code>1. item</code> for lists · <code>**bold**</code> · <code>*italic*</code> · <code>[link text](https://…)</code> · blank line = new paragraph.
+                Placeholders like <code>{'{{grievanceEmail}}'}</code> are filled from the Panel tab. {text.length.toLocaleString('en-IN')} /{' '}
+                {POLICY_MAX_LENGTH.toLocaleString('en-IN')} characters.
+              </p>
+            </div>
+
+            <div className={`space-y-2 ${mode === 'edit' ? 'hidden lg:block' : ''}`}>
+              <p className="text-xs font-bold text-slate-700">Preview</p>
+              <div className="max-h-[36rem] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 grid gap-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                {text.trim() ? <PolicyDocument text={text} idPrefix={`preview-${type}`} tintOffset={type === 'privacy' ? 1 : 0} /> : <p className="text-slate-500">Nothing to preview.</p>}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              {policy.content &&
+                (confirmReset ? (
+                  <span className="flex flex-wrap items-center gap-2 text-xs text-rose-800">
+                    Delete the saved text and go back to the default?
+                    <button type="button" disabled={busy} onClick={resetToDefault} className={`${smallBtn} bg-rose-700 text-white hover:bg-rose-800`}>
+                      Yes, reset
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => setConfirmReset(false)} className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}>
+                      Cancel
+                    </button>
+                  </span>
+                ) : (
+                  <button type="button" disabled={busy} onClick={() => setConfirmReset(true)} className={`${smallBtn} bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100`}>
+                    Reset to default
+                  </button>
+                ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={!dirty || busy}
+                onClick={() => setText(savedText)}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors disabled:opacity-50"
+              >
+                Discard changes
+              </button>
+              <button
+                type="button"
+                disabled={(!dirty && !!policy.content) || busy || !text.trim()}
+                onClick={save}
+                className="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#0F5257] to-teal-800 hover:from-teal-900 hover:to-teal-700 text-white shadow-md transition-all disabled:opacity-50"
+              >
+                {busy ? 'Saving…' : `Save ${meta.label}`}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 /* ---------------- Page ---------------- */
 
 // Checks the stored admin token with the server; 'checking' | 'ok' | 'out'.
@@ -795,10 +1214,12 @@ function Admin() {
       </div>
 
       {tab === 'overview' && <Overview goTo={goTo} />}
+      {tab === 'approvals' && <ApprovalsTab />}
       {tab === 'users' && <UsersTab />}
       {tab === 'tasks' && <TasksTab />}
       {tab === 'tickets' && <TicketsTab />}
       {tab === 'sos' && <SosTab />}
+      {tab === 'policies' && <PoliciesTab />}
       {tab === 'panel' && <PanelTab />}
     </section>
   )

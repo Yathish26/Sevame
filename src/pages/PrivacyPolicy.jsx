@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom'
-import { PolicyPage, PrivacySection } from '../components/PolicySections.jsx'
+import { LastUpdated, PolicyPage } from '../components/PolicySections.jsx'
+import { PolicyDocument, PolicySkeleton, usePolicy } from '../components/PolicyContent.jsx'
 import { useApp } from '../context/app-context.js'
 
 function PrivacyPolicy() {
   const { site } = useApp()
   const { grievanceOfficerName: GRIEVANCE_OFFICER_NAME, grievanceEmail: GRIEVANCE_EMAIL, jurisdiction: JURISDICTION } = site
+  const privacy = usePolicy('privacy')
 
   return (
     <PolicyPage
@@ -18,7 +20,8 @@ function PrivacyPolicy() {
       }
     >
       <div className="grid gap-6 text-xs sm:text-sm text-slate-700 leading-relaxed">
-        <PrivacySection />
+        {privacy.status === 'loading' ? <PolicySkeleton /> : <PolicyDocument text={privacy.text} idPrefix="privacy" tintOffset={1} />}
+        {/* Required by IT Rules 2021 & DPDP Act 2023, so always shown (values from Admin → Panel). */}
         <div className="p-5 rounded-2xl bg-gradient-to-br from-[#F6F5F2] to-slate-50 border border-slate-200/80 space-y-2">
           <h2 className="text-base font-extrabold text-slate-900">Grievance &amp; Nodal Officer</h2>
           <p>
@@ -34,6 +37,7 @@ function PrivacyPolicy() {
             <strong>Jurisdiction:</strong> {JURISDICTION}
           </p>
         </div>
+        <LastUpdated date={privacy.updatedAt} />
       </div>
     </PolicyPage>
   )

@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useApp } from '../context/app-context.js'
 
 const STATUS = {
-  open: { label: 'Open', cls: 'from-sky-100 to-blue-100 text-sky-800' },
+  pending: { label: 'Awaiting approval', cls: 'from-violet-100 to-purple-100 text-violet-800' },
+  rejected: { label: 'Not approved', cls: 'from-rose-100 to-pink-100 text-rose-800' },
+  open: { label: 'Live', cls: 'from-sky-100 to-blue-100 text-sky-800' },
   accepted: { label: 'In progress', cls: 'from-amber-100 to-orange-100 text-amber-900' },
   completed: { label: 'Completed', cls: 'from-emerald-100 to-teal-100 text-emerald-800' },
   cancelled: { label: 'Cancelled', cls: 'from-slate-100 to-slate-200 text-slate-600' },
@@ -45,12 +47,35 @@ function MyTaskCard({ task, role }) {
         </span>
         <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold bg-gradient-to-r ${status.cls}`}>{status.label}</span>
       </div>
-      <h3 className="text-base font-extrabold text-slate-900 leading-snug font-display">{task.title}</h3>
-      <p className="text-xs text-slate-600">
-        📍 {task.area} • ₹{task.reward} • ⏰ {task.deadline || 'No deadline'}
-      </p>
+      <div className="flex items-start gap-3">
+        {task.photoMediumUrl && (
+          <a href={task.photoUrl || task.photoMediumUrl} target="_blank" rel="noreferrer" className="shrink-0" aria-label="Open the reference photo">
+            <img src={task.photoMediumUrl} alt="" loading="lazy" className="w-16 h-16 object-cover rounded-xl border border-slate-200 bg-slate-100" />
+          </a>
+        )}
+        <div className="min-w-0 space-y-1">
+          <h3 className="text-base font-extrabold text-slate-900 leading-snug font-display">{task.title}</h3>
+          <p className="text-xs text-slate-600">
+            📍 {task.area} • ₹{task.reward} • ⏰ {task.deadline || 'No deadline'}
+          </p>
+        </div>
+      </div>
 
       <div className="pt-3 border-t border-slate-100 space-y-2.5 text-xs">
+        {role === 'poster' && task.status === 'pending' && (
+          <p className="p-3 rounded-2xl bg-violet-50 border border-violet-200 text-violet-900">
+            Our team is reviewing this request. It appears on the public feed once approved.
+          </p>
+        )}
+
+        {role === 'poster' && task.status === 'rejected' && (
+          <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 space-y-1">
+            <p className="font-bold">This request was not approved.</p>
+            {task.rejectionReason && <p>Reason: {task.rejectionReason}</p>}
+            <p className="text-rose-800/80">You can post a corrected request, or raise a support ticket if you think this is a mistake.</p>
+          </div>
+        )}
+
         {role === 'poster' && task.status === 'accepted' && (
           <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/50 border border-amber-200/80 space-y-1">
             <p className="text-slate-700">
@@ -86,7 +111,7 @@ function MyTaskCard({ task, role }) {
             </div>
           ))}
 
-        {role === 'poster' && (task.status === 'open' || task.status === 'accepted') && (
+        {role === 'poster' && ['pending', 'open', 'accepted'].includes(task.status) && (
           <button type="button" onClick={cancel} disabled={busy} className={`${btn} bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100`}>
             Cancel request
           </button>

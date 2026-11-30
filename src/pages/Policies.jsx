@@ -1,7 +1,11 @@
 import { Link } from 'react-router-dom'
-import { AffiliateSection, PolicyPage, PrivacySection, TermsSection, TrustSection } from '../components/PolicySections.jsx'
+import { PolicyPage } from '../components/PolicySections.jsx'
+import { PolicyDocument, PolicySkeleton, usePolicy } from '../components/PolicyContent.jsx'
 
 function Policies() {
+  const terms = usePolicy('terms')
+  const privacy = usePolicy('privacy')
+
   return (
     <PolicyPage
       kicker="Legal & Governance Charter"
@@ -19,10 +23,8 @@ function Policies() {
       }
     >
       <div className="grid md:grid-cols-2 gap-6 text-xs sm:text-sm text-slate-700 leading-relaxed">
-        <TermsSection />
-        <PrivacySection />
-        <TrustSection />
-        <AffiliateSection />
+        {terms.status === 'loading' ? <PolicySkeleton count={3} /> : <PolicyDocument text={terms.text} idPrefix="terms" />}
+        {privacy.status === 'loading' ? <PolicySkeleton count={1} /> : <PolicyDocument text={privacy.text} idPrefix="privacy" tintOffset={1} />}
       </div>
     </PolicyPage>
   )
