@@ -149,6 +149,23 @@ export function AppProvider({ children }) {
     setUser(data.user)
   }, [])
 
+  // Emailed 6-digit codes: signup verification and forgot password.
+  const sendSignupCode = useCallback((email) => api('/auth/register/send-code', { method: 'POST', body: { email } }), [])
+  const forgotPassword = useCallback((email) => api('/auth/forgot-password', { method: 'POST', body: { email } }), [])
+  const resetPassword = useCallback(
+    async (email, code, newPassword) => {
+      const data = await api('/auth/reset-password', { method: 'POST', body: { email, code, newPassword } })
+      startSession(data) // a successful reset signs the user in
+      return data
+    },
+    [startSession],
+  )
+
+  const changePassword = useCallback(
+    (currentPassword, newPassword) => api('/auth/me/password', { method: 'PUT', body: { currentPassword, newPassword } }),
+    [],
+  )
+
   const verifyKyc = useCallback(async () => {
     const data = await api('/auth/me/kyc/simulate', { method: 'POST' })
     setUser(data.user)
@@ -234,6 +251,10 @@ export function AppProvider({ children }) {
       logout,
       requireLogin,
       updateProfile,
+      changePassword,
+      sendSignupCode,
+      forgotPassword,
+      resetPassword,
       verifyKyc,
       postTask,
       acceptTask,
@@ -247,7 +268,7 @@ export function AppProvider({ children }) {
       site, refreshSite,
       user, authReady, jobs, jobsStatus, myTasks, tickets, toasts, activeModal, selectedJob,
       showToast, openModal, closeModal, openAcceptModal, refreshJobs, refreshMine, refreshUser,
-      login, register, logout, requireLogin, updateProfile, verifyKyc,
+      login, register, logout, requireLogin, updateProfile, changePassword, sendSignupCode, forgotPassword, resetPassword, verifyKyc,
       postTask, acceptTask, completeTask, rateTask, cancelTask, addTicket, logSos,
     ],
   )

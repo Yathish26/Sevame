@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../context/app-context.js'
+import EditProfile from '../components/EditProfile.jsx'
 import { TRUST_RULES } from '../data/demo.js'
 import MyTaskCard from '../components/MyTaskCard.jsx'
 import SignInCard from '../components/SignInCard.jsx'
@@ -9,6 +11,12 @@ const cardCls = 'bg-white/90 backdrop-blur-sm rounded-[1.75rem] border border-sl
 
 function Profile() {
   const { user, myTasks, openModal, logout } = useApp()
+  const [editing, setEditing] = useState(false)
+
+  // Bring the edit card into view when it opens.
+  useEffect(() => {
+    if (editing) document.getElementById('edit-profile')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [editing])
 
   if (!user) {
     return (
@@ -32,6 +40,14 @@ function Profile() {
                     Admin
                   </Link>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setEditing((v) => !v)}
+                  aria-expanded={editing}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-[#0F5257] hover:bg-teal-900 transition-colors"
+                >
+                  {editing ? 'Close Edit' : 'Edit Profile'}
+                </button>
                 <button
                   type="button"
                   onClick={() => openModal('kyc')}
@@ -90,6 +106,8 @@ function Profile() {
           </div>
         </div>
       </div>
+
+      {editing && <EditProfile onClose={() => setEditing(false)} />}
 
       <div className="space-y-4">
         <div className="flex items-end justify-between gap-3">

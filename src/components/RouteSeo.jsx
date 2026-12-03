@@ -47,6 +47,8 @@ function structuredData(siteUrl, email) {
         '@id': `${siteUrl}/#website`,
         url: `${siteUrl}/`,
         name: 'Seva Mein',
+        // Other spellings people search for, so Google shows "Seva Mein" as the site name for them too.
+        alternateName: ['Seva Me', 'Sevamein', 'Sevame'],
         inLanguage: 'en-IN',
         publisher: { '@id': org },
       },

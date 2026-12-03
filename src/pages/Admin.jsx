@@ -762,6 +762,11 @@ function PanelTab() {
   const [error, setError] = useState('')
   const [fieldError, setFieldError] = useState({})
   const [busy, setBusy] = useState(false)
+  // The mail app password is never sent back by the server, so this field always starts empty.
+  const [mailPassword, setMailPassword] = useState('')
+  const [clearMailPassword, setClearMailPassword] = useState(false)
+  const [showMailPassword, setShowMailPassword] = useState(false)
+  const [newAdminEmail, setNewAdminEmail] = useState('')
 
   const load = useCallback(async () => {
     setError('')
@@ -790,7 +795,31 @@ function PanelTab() {
   }
   if (!form) return <div className="h-96 rounded-[1.75rem] bg-white/70 border border-slate-200/80 animate-pulse" aria-label="Loading panel" />
 
-  const dirty = PANEL_FIELDS.some(({ key }) => form[key] !== saved[key])
+  const adminEmails = form.adminEmails || []
+  const dirty =
+    PANEL_FIELDS.some(({ key }) => form[key] !== saved[key]) ||
+    !!mailPassword.trim() ||
+    clearMailPassword ||
+    !!newAdminEmail.trim() ||
+    adminEmails.join('\n') !== (saved.adminEmails || []).join('\n')
+
+  const addAdminEmail = () => {
+    const email = newAdminEmail.trim().toLowerCase()
+    if (!email) return
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setFieldError((fe) => ({ ...fe, adminEmails: 'Enter a valid email address.' }))
+      return
+    }
+    if (adminEmails.includes(email)) {
+      setFieldError((fe) => ({ ...fe, adminEmails: 'That email is already in the list.' }))
+      return
+    }
+    setForm((f) => ({ ...f, adminEmails: [...(f.adminEmails || []), email] }))
+    setNewAdminEmail('')
+    setFieldError((fe) => ({ ...fe, adminEmails: undefined }))
+  }
+
+  const removeAdminEmail = (email) => setForm((f) => ({ ...f, adminEmails: (f.adminEmails || []).filter((e) => e !== email) }))
   const set = (key) => (e) => {
     setForm((f) => ({ ...f, [key]: e.target.value }))
     setFieldError((fe) => ({ ...fe, [key]: undefined }))
@@ -807,10 +836,20 @@ function PanelTab() {
     setFieldError({})
     try {
       const body = Object.fromEntries(PANEL_FIELDS.map(({ key }) => [key, form[key]]))
+      if (mailPassword.trim()) body.mailAppPassword = mailPassword
+      else if (clearMailPassword) body.clearMailAppPassword = true
+      // An address typed but not yet "Add"ed is saved too (the server checks and de-duplicates it).
+      body.adminEmails = newAdminEmail.trim() ? [...adminEmails, newAdminEmail.trim().toLowerCase()] : adminEmails
       const data = await adminApi('/admin/settings', { method: 'PUT', body })
       setForm(data.settings)
       setSaved(data.settings)
-      setSite((s) => ({ ...s, ...data.settings })) // update the live site straight away
+      setMailPassword('')
+      setClearMailPassword(false)
+      setShowMailPassword(false)
+      setNewAdminEmail('')
+      // Admin-only values stay out of the public site context.
+      const { mailAppPasswordSet: _pw, adminEmails: _emails, ...publicSettings } = data.settings
+      setSite((s) => ({ ...s, ...publicSettings })) // update the live site straight away
       showToast(data.message, 'success')
     } catch (err) {
       showToast(err.message, 'error')
@@ -854,6 +893,130 @@ function PanelTab() {
             )}
           </div>
         ))}
+
+        <div className="md:col-span-2">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label htmlFor="panel-mailAppPassword" className="block text-xs font-bold text-slate-700">
+              Official mail app password
+            </label>
+            <span
+              className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                saved.mailAppPasswordSet && !clearMailPassword
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-slate-50 text-slate-500 border-slate-200'
+              }`}
+            >
+              {clearMailPassword ? 'Will be removed on save' : saved.mailAppPasswordSet ? 'Saved' : 'Not set'}
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <input
+              id="panel-mailAppPassword"
+              type={showMailPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              spellCheck={false}
+              placeholder={saved.mailAppPasswordSet ? '•••••••• (saved — type a new one to replace it)' : 'e.g. abcd efgh ijkl mnop'}
+              value={mailPassword}
+              onChange={(e) => {
+                setMailPassword(e.target.value)
+                setClearMailPassword(false)
+                setFieldError((fe) => ({ ...fe, mailAppPassword: undefined }))
+              }}
+              aria-invalid={!!fieldError.mailAppPassword}
+              className={fieldCls}
+            />
+            <button
+              type="button"
+              onClick={() => setShowMailPassword((v) => !v)}
+              className="shrink-0 px-3 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+            >
+              {showMailPassword ? 'Hide' : 'Show'}
+            </button>
+            {saved.mailAppPasswordSet && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMailPassword('')
+                  setClearMailPassword((v) => !v)
+                }}
+                className="shrink-0 px-3 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors"
+              >
+                {clearMailPassword ? 'Keep' : 'Remove'}
+              </button>
+            )}
+          </div>
+          {fieldError.mailAppPassword ? (
+            <p className="text-[11px] font-semibold text-rose-600 mt-1">{fieldError.mailAppPassword}</p>
+          ) : (
+            <p className="text-[11px] text-slate-500 mt-1">
+              App password for <strong>sevameinofficial@gmail.com</strong> (Google Account → Security → App passwords). Used to email SOS alerts to the
+              admin mails below. Stored on the server and never shown again — leave empty to keep the current one.
+            </p>
+          )}
+        </div>
+
+        <div className="md:col-span-2">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label htmlFor="panel-adminEmail" className="block text-xs font-bold text-slate-700">
+              Admin mails
+            </label>
+            <span className="text-[11px] font-bold text-slate-500">{adminEmails.length} added</span>
+          </div>
+          {adminEmails.length > 0 && (
+            <ul className="flex flex-wrap gap-2 mb-2">
+              {adminEmails.map((email) => (
+                <li
+                  key={email}
+                  className="inline-flex items-center gap-1.5 pl-3 pr-1 py-1 rounded-full bg-teal-50 border border-teal-200 text-xs font-semibold text-teal-900"
+                >
+                  {email}
+                  <button
+                    type="button"
+                    onClick={() => removeAdminEmail(email)}
+                    aria-label={`Remove ${email}`}
+                    className="w-5 h-5 flex items-center justify-center rounded-full text-teal-700 hover:bg-rose-100 hover:text-rose-700 transition-colors"
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex gap-2">
+            <input
+              id="panel-adminEmail"
+              type="email"
+              placeholder="admin@sevamein.com"
+              value={newAdminEmail}
+              onChange={(e) => {
+                setNewAdminEmail(e.target.value)
+                setFieldError((fe) => ({ ...fe, adminEmails: undefined }))
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addAdminEmail()
+                }
+              }}
+              aria-invalid={!!fieldError.adminEmails}
+              className={fieldCls}
+            />
+            <button
+              type="button"
+              onClick={addAdminEmail}
+              className="shrink-0 px-4 rounded-xl text-xs font-bold bg-[#0F5257] text-white hover:bg-teal-900 transition-colors"
+            >
+              Add
+            </button>
+          </div>
+          {fieldError.adminEmails ? (
+            <p className="text-[11px] font-semibold text-rose-600 mt-1">{fieldError.adminEmails}</p>
+          ) : (
+            <p className="text-[11px] text-slate-500 mt-1">
+              Every SOS alert is emailed to all of these addresses. Press Save to store the list. Only visible here, not on the public site.
+            </p>
+          )}
+        </div>
       </div>
 
       <p className="p-3.5 rounded-2xl bg-teal-50 border border-teal-200 text-xs text-teal-900">
@@ -868,6 +1031,9 @@ function PanelTab() {
           onClick={() => {
             setForm(saved)
             setFieldError({})
+            setMailPassword('')
+            setClearMailPassword(false)
+            setNewAdminEmail('')
           }}
           className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors disabled:opacity-50"
         >

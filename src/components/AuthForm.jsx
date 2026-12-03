@@ -1,19 +1,20 @@
 import { useState } from 'react'
 import { useApp } from '../context/app-context.js'
 import { getReferral } from '../lib/api.js'
+import ForgotPassword, { CodeInput, useCountdown } from './ForgotPassword.jsx'
 
 // Same rules as habackend/sevamein/routes/auth.routes.js, checked here first for instant feedback.
 const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD = 6
 
-const EMPTY = { name: '', username: '', email: '', login: '', password: '', confirm: '', agree: false }
+const EMPTY = { name: '', username: '', email: '', emailCode: '', login: '', password: '', confirm: '', agree: false }
 
 const fieldCls = 'field px-3.5 py-2.5 rounded-xl'
 const labelCls = 'block text-xs font-bold text-slate-700 mb-1'
 const errorCls = 'text-[11px] font-semibold text-rose-600 mt-1'
 
-function validate(mode, form) {
+function validate(mode, form, codeSentTo) {
   const errors = {}
   if (mode === 'login') {
     if (!form.login.trim()) errors.login = 'Enter your email or username.'
@@ -25,6 +26,8 @@ function validate(mode, form) {
     errors.username = '3–30 characters: letters, numbers or underscores.'
   }
   if (!EMAIL_PATTERN.test(form.email.trim())) errors.email = 'Enter a valid email address.'
+  else if (codeSentTo !== form.email.trim().toLowerCase()) errors.email = 'Press "Send code" to verify this email.'
+  else if (!/^\d{6}$/.test(form.emailCode)) errors.emailCode = 'Enter the 6-digit code we emailed you.'
   if (form.password.length < MIN_PASSWORD) errors.password = `At least ${MIN_PASSWORD} characters.`
   if (form.confirm !== form.password) errors.confirm = 'Passwords do not match.'
   if (!form.agree) errors.agree = 'Please accept the Terms and Privacy Policy.'
@@ -34,12 +37,18 @@ function validate(mode, form) {
 // Login / register form used by the /login and /register pages and by the sign-in modal.
 // `onSwitch(mode)` swaps between the two; `onDone()` runs after a successful sign-in.
 function AuthForm({ mode, onSwitch, onDone }) {
-  const { login, register, showToast } = useApp()
+  const { login, register, sendSignupCode, showToast } = useApp()
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [forgot, setForgot] = useState(false)
+  // Signup email verification: which address the last code went to, and the resend timer.
+  const [codeSentTo, setCodeSentTo] = useState('')
+  const [codeInfo, setCodeInfo] = useState('')
+  const [sendingCode, setSendingCode] = useState(false)
+  const [resendLeft, startResend] = useCountdown()
   const isLogin = mode === 'login'
   const referral = !isLogin ? getReferral() : null
 
@@ -50,9 +59,44 @@ function AuthForm({ mode, onSwitch, onDone }) {
     setServerError('')
   }
 
+  const emailVerifiedStep = !isLogin && codeSentTo && codeSentTo === form.email.trim().toLowerCase()
+
+  const sendCode = async () => {
+    const email = form.email.trim().toLowerCase()
+    if (!EMAIL_PATTERN.test(email)) {
+      setErrors((errs) => ({ ...errs, email: 'Enter a valid email address.' }))
+      return
+    }
+    setSendingCode(true)
+    setServerError('')
+    try {
+      const data = await sendSignupCode(email)
+      setCodeSentTo(email)
+      setCodeInfo(data.message)
+      setForm((f) => ({ ...f, emailCode: '' }))
+      setErrors((errs) => ({ ...errs, email: undefined, emailCode: undefined }))
+      startResend(data.resendAfter || 60)
+    } catch (err) {
+      if (err.status === 429 && /wait (\d+)s/.test(err.message)) startResend(Number(err.message.match(/wait (\d+)s/)[1]))
+      setErrors((errs) => ({ ...errs, email: err.message }))
+    } finally {
+      setSendingCode(false)
+    }
+  }
+
+  if (forgot) {
+    return (
+      <ForgotPassword
+        initialEmail={form.login.includes('@') ? form.login : ''}
+        onBack={() => setForgot(false)}
+        onDone={onDone}
+      />
+    )
+  }
+
   const submit = async (e) => {
     e.preventDefault()
-    const found = validate(mode, form)
+    const found = validate(mode, form, codeSentTo)
     setErrors(found)
     if (Object.values(found).some(Boolean)) return
 
@@ -67,6 +111,7 @@ function AuthForm({ mode, onSwitch, onDone }) {
           name: form.name.trim(),
           username: form.username.replace(/^@/, '').trim().toLowerCase(),
           email: form.email.trim(),
+          emailCode: form.emailCode,
           password: form.password,
         })
         showToast('Account created! Welcome to Seva Mein.', 'success')
@@ -74,7 +119,8 @@ function AuthForm({ mode, onSwitch, onDone }) {
       setForm(EMPTY)
       onDone?.()
     } catch (err) {
-      setServerError(err.message)
+      if (!isLogin && /code/i.test(err.message) && err.status === 400) setErrors((errs) => ({ ...errs, emailCode: err.message }))
+      else setServerError(err.message)
     } finally {
       setBusy(false)
     }
@@ -117,7 +163,7 @@ function AuthForm({ mode, onSwitch, onDone }) {
             value={form.login}
             onChange={set('login')}
             aria-invalid={!!errors.login}
-            placeholder="you@example.com or @username"
+            placeholder="Email or @username"
             className={fieldCls}
           />
           {errors.login && <p className={errorCls}>{errors.login}</p>}
@@ -131,26 +177,26 @@ function AuthForm({ mode, onSwitch, onDone }) {
             <input id="register-name" autoComplete="name" value={form.name} onChange={set('name')} aria-invalid={!!errors.name} className={fieldCls} />
             {errors.name && <p className={errorCls}>{errors.name}</p>}
           </div>
-          <div className="grid sm:grid-cols-2 gap-3.5">
-            <div>
-              <label htmlFor="register-username" className={labelCls}>
-                Username
-              </label>
-              <input
-                id="register-username"
-                autoComplete="username"
-                value={form.username}
-                onChange={set('username')}
-                aria-invalid={!!errors.username}
-                placeholder="rohan_mangalore"
-                className={fieldCls}
-              />
-              {errors.username && <p className={errorCls}>{errors.username}</p>}
-            </div>
-            <div>
-              <label htmlFor="register-email" className={labelCls}>
-                Email
-              </label>
+          <div>
+            <label htmlFor="register-username" className={labelCls}>
+              Username
+            </label>
+            <input
+              id="register-username"
+              autoComplete="username"
+              value={form.username}
+              onChange={set('username')}
+              aria-invalid={!!errors.username}
+              placeholder="rohan_mangalore"
+              className={fieldCls}
+            />
+            {errors.username && <p className={errorCls}>{errors.username}</p>}
+          </div>
+          <div>
+            <label htmlFor="register-email" className={labelCls}>
+              Email
+            </label>
+            <div className="flex gap-2">
               <input
                 id="register-email"
                 type="email"
@@ -158,16 +204,55 @@ function AuthForm({ mode, onSwitch, onDone }) {
                 value={form.email}
                 onChange={set('email')}
                 aria-invalid={!!errors.email}
+                placeholder="you@example.com"
                 className={fieldCls}
               />
-              {errors.email && <p className={errorCls}>{errors.email}</p>}
+              <button
+                type="button"
+                onClick={sendCode}
+                disabled={sendingCode || (emailVerifiedStep && resendLeft > 0)}
+                className="shrink-0 px-3.5 rounded-xl text-xs font-bold bg-[#0F5257] text-white hover:bg-teal-900 transition-colors disabled:opacity-60"
+              >
+                {sendingCode ? 'Sending…' : emailVerifiedStep ? (resendLeft > 0 ? `Resend ${resendLeft}s` : 'Resend code') : 'Send code'}
+              </button>
             </div>
+            {errors.email ? (
+              <p className={errorCls}>{errors.email}</p>
+            ) : (
+              !emailVerifiedStep && <p className="text-[11px] text-slate-500 mt-1">We&apos;ll email you a 6-digit code to verify it.</p>
+            )}
           </div>
+          {emailVerifiedStep && (
+            <div>
+              {codeInfo && <p className="mb-2 p-2.5 rounded-xl bg-teal-50 border border-teal-200 text-[11px] text-teal-900">{codeInfo}</p>}
+              <label htmlFor="register-code" className={labelCls}>
+                Email verification code
+              </label>
+              <CodeInput
+                id="register-code"
+                value={form.emailCode}
+                onChange={(v) => {
+                  setForm((f) => ({ ...f, emailCode: v }))
+                  setErrors((errs) => ({ ...errs, emailCode: undefined }))
+                  setServerError('')
+                }}
+                invalid={!!errors.emailCode}
+              />
+              {errors.emailCode && <p className={errorCls}>{errors.emailCode}</p>}
+            </div>
+          )}
         </>
       )}
 
       {isLogin ? (
-        passwordInput('login-password', 'password', 'current-password', 'Password')
+        <div>
+          {passwordInput('login-password', 'password', 'current-password', 'Password')}
+          <div className="text-right mt-1">
+            <button type="button" onClick={() => setForgot(true)} className="text-xs font-bold text-[#0F5257] hover:underline">
+              Forgot password?
+            </button>
+          </div>
+        </div>
       ) : (
         <div className="grid sm:grid-cols-2 gap-3.5">
           {passwordInput('register-password', 'password', 'new-password', 'Password')}
