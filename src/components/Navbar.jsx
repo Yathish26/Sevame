@@ -20,11 +20,13 @@ function Navbar() {
     <header className="sticky top-0 z-40 glass-bar bg-white/85 border-b border-slate-200/70 shadow-[0_4px_30px_rgba(0,0,0,0.04)]">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-2">
-          {/* Brand logo (original Seva Mein logo) */}
+          {/* Brand logo */}
           <Link to="/" className="flex items-center gap-2.5 shrink-0 group" aria-label="Seva Mein home">
-            <span className="inline-flex items-center rounded-xl bg-black px-2.5 py-2 shadow-lg shadow-slate-900/20 ring-1 ring-black/10 group-hover:scale-[1.03] transition-transform duration-300">
-              <img src="/logo.png" alt="Seva Mein" className="h-5 sm:h-6 w-auto" />
-            </span>
+            <img
+              src="/logo.png"
+              alt="Seva Mein"
+              className="h-11 sm:h-12 w-auto group-hover:scale-[1.03] transition-transform duration-300"
+            />
             <span className="hidden sm:flex lg:hidden xl:flex items-center gap-1 text-[11px] font-bold text-[#0F5257]">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
               Mangaluru • Kudla

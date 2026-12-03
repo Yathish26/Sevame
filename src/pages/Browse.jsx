@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/app-context.js'
-import { BROWSE_AREAS, CATEGORIES } from '../data/demo.js'
+import { AREA_GROUPS, BROWSE_AREAS, CATEGORIES } from '../data/demo.js'
 import JobCard from '../components/JobCard.jsx'
 import FeedStatus from '../components/FeedStatus.jsx'
 
@@ -77,10 +77,15 @@ function Browse() {
               Location / Area
             </label>
             <select id="browseArea" value={filters.area} onChange={set('area')} className={fieldCls}>
-              {BROWSE_AREAS.map((a) => (
-                <option key={a.value} value={a.value}>
-                  {a.label}
-                </option>
+              <option value="All">All areas</option>
+              {AREA_GROUPS.map((g) => (
+                <optgroup key={g.group} label={g.group}>
+                  {g.areas.map((a) => (
+                    <option key={a.value} value={a.value}>
+                      {a.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>

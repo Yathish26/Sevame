@@ -1,9 +1,35 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../context/app-context.js'
-import { CATEGORIES, POST_AREAS } from '../data/demo.js'
+import { CATEGORIES, AREA_GROUPS } from '../data/demo.js'
 
-const INITIAL = {
+// "YYYY-MM-DDTHH:mm" in local time, the format a datetime-local input uses.
+const toLocalInput = (date) => {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+// Default deadline: tomorrow at 5:00 PM.
+const defaultDeadline = () => {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  d.setHours(17, 0, 0, 0)
+  return toLocalInput(d)
+}
+
+// Readable text stored on the task, e.g. "Fri, 4 Dec 2026, 5:00 pm".
+const formatDeadline = (value) =>
+  new Date(value).toLocaleString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  })
+
+const makeInitial = () => ({
   category: 'Quick jobs',
   title: '',
   description: '',
@@ -11,12 +37,12 @@ const INITIAL = {
   photoName: '',
   area: 'Bejai',
   radius: 5,
-  deadline: 'Tomorrow at 5:00 PM',
+  deadline: defaultDeadline(),
   urgency: 'Normal',
   reward: 250,
   maxLimit: 400,
   consent: false,
-}
+})
 
 const primaryBtn =
   'py-3 rounded-full text-sm font-extrabold bg-gradient-to-r from-[#0F5257] to-teal-800 hover:from-teal-900 hover:to-teal-700 text-white transition-all shadow-md'
@@ -57,7 +83,7 @@ function PostRequest() {
   const { postTask, showToast, requireLogin } = useApp()
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
-  const [form, setForm] = useState(INITIAL)
+  const [form, setForm] = useState(makeInitial)
   const [publishing, setPublishing] = useState(false)
   const [photoBusy, setPhotoBusy] = useState(false)
 
@@ -93,6 +119,14 @@ function PostRequest() {
       showToast('Please enter both a Task Title and Description before continuing.', 'warn')
       return
     }
+    if (next === 4 && !form.deadline) {
+      showToast('Please pick a deadline date and time.', 'warn')
+      return
+    }
+    if (next === 4 && new Date(form.deadline) <= new Date()) {
+      showToast('The deadline must be in the future.', 'warn')
+      return
+    }
     setStep(next)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -116,11 +150,11 @@ function PostRequest() {
         reward,
         maxBudget: Math.max(reward, Number(form.maxLimit) || reward),
         urgency: form.urgency,
-        deadline: form.deadline.trim() || 'Tomorrow',
+        deadline: form.deadline ? formatDeadline(form.deadline) : 'Tomorrow',
         consent: true,
         photo: form.photo || undefined,
       })
-      setForm(INITIAL)
+      setForm(makeInitial())
       setStep(1)
       showToast(
         task.status === 'pending'
@@ -265,13 +299,17 @@ function PostRequest() {
           <div className="space-y-4 animate-fade-up">
             <div>
               <label htmlFor="wizArea" className={labelCls}>
-                Area / Locality in Mangaluru *
+                Area / Locality *
               </label>
               <select id="wizArea" value={form.area} onChange={(e) => update('area', e.target.value)} className={fieldCls}>
-                {POST_AREAS.map((a) => (
-                  <option key={a.value} value={a.value}>
-                    {a.label}
-                  </option>
+                {AREA_GROUPS.map((g) => (
+                  <optgroup key={g.group} label={g.group}>
+                    {g.areas.map((a) => (
+                      <option key={a.value} value={a.value}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
               <p className="text-[11px] text-slate-500 mt-1">Only an approximate area is shown publicly. Exact pin is shared only after task acceptance.</p>
@@ -297,9 +335,16 @@ function PostRequest() {
 
             <div>
               <label htmlFor="wizDeadline" className={labelCls}>
-                Deadline
+                Deadline (date &amp; time) *
               </label>
-              <input id="wizDeadline" type="text" value={form.deadline} onChange={(e) => update('deadline', e.target.value)} className={fieldCls} />
+              <input
+                id="wizDeadline"
+                type="datetime-local"
+                value={form.deadline}
+                min={toLocalInput(new Date())}
+                onChange={(e) => update('deadline', e.target.value)}
+                className={fieldCls}
+              />
             </div>
 
             <div>

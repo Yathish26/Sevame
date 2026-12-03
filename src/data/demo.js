@@ -12,25 +12,66 @@ export const CATEGORIES = [
 
 export const HOME_AREAS = ['All', 'Surathkal', 'Bejai', 'Kadri', 'Kottara', 'Hampankatta']
 
-export const BROWSE_AREAS = [
-  { value: 'All', label: 'All Mangaluru' },
-  { value: 'Surathkal', label: 'Surathkal (NITK)' },
-  { value: 'Bejai', label: 'Bejai' },
-  { value: 'Kadri', label: 'Kadri' },
-  { value: 'Kottara', label: 'Kottara' },
-  { value: 'Hampankatta', label: 'Hampankatta' },
-  { value: 'Deralakatte', label: 'Deralakatte / Yenepoya' },
+// Areas shown in the dropdowns, grouped by region (rendered as <optgroup>s).
+// The value is what is stored on a task; the label is what people see.
+const area = (value, label = value) => ({ value, label })
+
+export const AREA_GROUPS = [
+  {
+    group: 'Mangaluru City',
+    areas: [
+      area('Adyar'), area('Alake'), area('Arkula'), area('Ashok Nagar'), area('Attavar'),
+      area('Baikampady'), area('Bajal'), area('Bajpe'), area('Balmatta'), area('Bejai'),
+      area('Bendoorwell'), area('Bikarnakatte'), area('Bolar'), area('Boloor'), area('Bondel'),
+      area('Bunder'), area('Car Street'), area('Chilimbi'), area('Deralakatte', 'Deralakatte / Yenepoya'),
+      area('Derebail'), area('Falnir'), area('Gurupura'), area('Hampankatta'), area('Hosabettu'),
+      area('Jeppinamogaru'), area('Jeppu'), area('Kadri'), area('Kana'), area('Kankanady'),
+      area('Kannur'), area('Kapikad'), area('Karangalpady'), area('Katipalla'), area('Kavoor'),
+      area('Kenjar'), area('Kodialbail'), area('Kodical'), area('Konaje'), area('Kotekar'),
+      area('Kottara'), area('Kudroli'), area('Kudupu'), area('Kulai'), area('Kulshekar'),
+      area('Kuloor'), area('Kuthar'), area('Lady Hill'), area('Lalbagh'), area('Mangaladevi'),
+      area('Mannagudda'), area('Marnamikatte'), area('Maryhill'), area('Mukka'), area('Nanthoor'),
+      area('Neermarga'), area('Pacchanady'), area('Padavinangady'), area('Padil'), area('Panambur'),
+      area('Pandeshwar'), area('Pumpwell'), area('Shakthinagar'),
+      area('St. Aloysius / Light House Hill'), area('State Bank'), area('Surathkal', 'Surathkal (NITK)'),
+      area('Talapady'), area('Thokkottu'), area('Ullal'), area('Urwa'), area('Valencia'),
+      area('Vamanjoor'), area('Yeyyadi'),
+    ],
+  },
+  {
+    group: 'Dakshina Kannada',
+    areas: [
+      area('Bantwal'), area('B.C. Road'), area('Bellare'), area('Belthangady'), area('Dharmasthala'),
+      area('Farangipete'), area('Guruvayanakere'), area('Haleyangadi'), area('Kadaba'), area('Kalladka'),
+      area('Kateel'), area('Kinnigoli'), area('Mani'), area('Moodbidri'), area('Mudipu'),
+      area('Mulki'), area('Puttur'), area('Subrahmanya'), area('Sullia'), area('Ujire'),
+      area('Uppinangady'), area('Venur'), area('Vitla'),
+    ],
+  },
+  {
+    group: 'Udupi',
+    areas: [
+      area('Udupi City'), area('Ajjarkad'), area('Brahmavar'), area('Byndoor'), area('Gangolli'),
+      area('Hebri'), area('Hiriyadka'), area('Karkala'), area('Katapady'), area('Kaup'),
+      area('Kemmannu'), area('Kota'), area('Koteshwara'), area('Kundapura'), area('Malpe'),
+      area('Manipal'), area('Nitte'), area('Padubidri'), area('Parkala'), area('Saligrama'),
+      area('Santhekatte'), area('Shirva'),
+    ],
+  },
+  {
+    group: 'Kasaragod',
+    areas: [
+      area('Kasaragod Town'), area('Badiadka'), area('Bekal'), area('Chengala'), area('Cheruvathur'),
+      area('Hosangadi'), area('Kanhangad'), area('Kumbla'), area('Manjeshwar'), area('Mulleria'),
+      area('Nileshwar'), area('Perla'), area('Trikaripur'), area('Uduma'), area('Uppala'),
+      area('Vidyanagar'), area('Vorkady'),
+    ],
+  },
 ]
 
-export const POST_AREAS = [
-  { value: 'Bejai', label: 'Bejai' },
-  { value: 'Surathkal', label: 'Surathkal (NITK)' },
-  { value: 'Kadri', label: 'Kadri' },
-  { value: 'Kottara', label: 'Kottara' },
-  { value: 'Hampankatta', label: 'Hampankatta' },
-  { value: 'Deralakatte', label: 'Deralakatte / Yenepoya' },
-  { value: 'St. Aloysius / Light House Hill', label: 'St. Aloysius / Light House Hill' },
-]
+export const POST_AREAS = AREA_GROUPS.flatMap((g) => g.areas)
+
+export const BROWSE_AREAS = [{ value: 'All', label: 'All areas' }, ...POST_AREAS]
 
 export const TRUST_RULES = [
   ['Hard Cap at 30:', 'Every verified user starts at 30/30 and cannot exceed 30 points.'],
