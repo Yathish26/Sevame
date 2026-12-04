@@ -4,7 +4,7 @@ const items = [
   { to: '/', label: 'Home', icon: '🏠' },
   { to: '/browse', label: 'Browse', icon: '🗂️' },
   { to: '/post', label: 'Post', primary: true },
-  { to: '/support', label: 'Tickets', icon: '🎫' },
+  { to: '/marketplace', label: 'Marketplace', icon: '🛒' }, // Tickets now live on the Profile page
   { to: '/profile', label: 'Profile', icon: '👤' },
 ]
 

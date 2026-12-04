@@ -197,6 +197,14 @@ export function AppProvider({ children }) {
     return data
   }, [])
 
+  // Helper backs out of an accepted task: it leaves my "helping" list and returns to the public feed.
+  const withdrawTask = useCallback(async (code) => {
+    const data = await api(`/tasks/${encodeURIComponent(code)}/withdraw`, { method: 'POST' })
+    setMyTasks((m) => ({ ...m, helping: m.helping.filter((t) => t.id !== code) }))
+    setJobs((list) => [data.task, ...list.filter((j) => j.id !== code)])
+    return data
+  }, [])
+
   const completeTask = useCallback(async (code, otp) => {
     const data = await api(`/tasks/${encodeURIComponent(code)}/complete`, { method: 'POST', body: { otp } })
     replaceMine('helping', data.task)
@@ -258,6 +266,7 @@ export function AppProvider({ children }) {
       verifyKyc,
       postTask,
       acceptTask,
+      withdrawTask,
       completeTask,
       rateTask,
       cancelTask,
@@ -269,7 +278,7 @@ export function AppProvider({ children }) {
       user, authReady, jobs, jobsStatus, myTasks, tickets, toasts, activeModal, selectedJob,
       showToast, openModal, closeModal, openAcceptModal, refreshJobs, refreshMine, refreshUser,
       login, register, logout, requireLogin, updateProfile, changePassword, sendSignupCode, forgotPassword, resetPassword, verifyKyc,
-      postTask, acceptTask, completeTask, rateTask, cancelTask, addTicket, logSos,
+      postTask, acceptTask, withdrawTask, completeTask, rateTask, cancelTask, addTicket, logSos,
     ],
   )
 

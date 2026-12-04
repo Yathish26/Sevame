@@ -13,6 +13,7 @@ import Home from './pages/Home.jsx'
 import Browse from './pages/Browse.jsx'
 import PostRequest from './pages/PostRequest.jsx'
 import Support from './pages/Support.jsx'
+import Marketplace from './pages/Marketplace.jsx'
 import Policies from './pages/Policies.jsx'
 import Profile from './pages/Profile.jsx'
 import PrivacyPolicy from './pages/PrivacyPolicy.jsx'
@@ -55,6 +56,7 @@ function App() {
               <Route path="/browse" element={<Browse />} />
               <Route path="/post" element={<PostRequest />} />
               <Route path="/support" element={<Support />} />
+              <Route path="/marketplace" element={<Marketplace />} />
               <Route path="/policies" element={<Policies />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/privacy-policy" element={<PrivacyPolicy />} />

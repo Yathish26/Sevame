@@ -19,6 +19,11 @@ export const ROUTE_SEO = {
     description:
       'Need help with errands, pickups, tutoring, repairs or more? Post a request on Seva Mein and get offers from verified locals and students across Mangaluru in minutes.',
   },
+  '/marketplace': {
+    title: 'Marketplace — Buy & Sell Land, Vehicles & Second-hand Items in Mangaluru | Seva Mein',
+    description:
+      'Buy and sell locally in Mangaluru, Udupi & Kasaragod: plots, houses, cars, bikes, phones, furniture and other second-hand items from verified Seva Mein users.',
+  },
   '/support': {
     title: 'Help, Safety & Support | Seva Mein Mangaluru',
     description:

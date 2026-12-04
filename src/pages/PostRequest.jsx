@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import SellForm from '../components/SellForm.jsx'
 import { useApp } from '../context/app-context.js'
 import { CATEGORIES, AREA_GROUPS } from '../data/demo.js'
+import { compressPhoto, PHOTO_MAX_INPUT_BYTES } from '../lib/photos.js'
 
 // "YYYY-MM-DDTHH:mm" in local time, the format a datetime-local input uses.
 const toLocalInput = (date) => {
@@ -50,38 +52,13 @@ const backBtn = 'py-3 rounded-full text-sm font-bold bg-white border border-slat
 const labelCls = 'block text-xs font-bold text-slate-700 mb-1'
 const fieldCls = 'field px-4 py-3 rounded-2xl'
 
-const PHOTO_MAX_SIDE = 1600
-const PHOTO_MAX_INPUT_BYTES = 15 * 1024 * 1024
-
-// Shrinks a picked photo to at most 1600px on its longest side as a JPEG data URL,
-// so phone photos (often 5–10 MB) upload fast and stay under the server's 3 MB limit.
-function compressPhoto(file) {
-  return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(file)
-    const img = new Image()
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl)
-      const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
-      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
-      const ctx = canvas.getContext('2d')
-      ctx.fillStyle = '#fff' // transparent PNGs get a white background instead of black
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-      resolve(canvas.toDataURL('image/jpeg', 0.82))
-    }
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl)
-      reject(new Error('That file could not be read as an image. Try a JPG or PNG.'))
-    }
-    img.src = objectUrl
-  })
-}
-
 function PostRequest() {
   const { postTask, showToast, requireLogin } = useApp()
   const navigate = useNavigate()
+  // ?type=sell opens the Marketplace "Sell an item" form instead of a help request.
+  const [params, setParams] = useSearchParams()
+  const selling = params.get('type') === 'sell'
+  const setSelling = (on) => setParams(on ? { type: 'sell' } : {}, { replace: true })
   const [step, setStep] = useState(1)
   const [form, setForm] = useState(makeInitial)
   const [publishing, setPublishing] = useState(false)
@@ -173,6 +150,37 @@ function PostRequest() {
   return (
     <section className="app-view max-w-2xl mx-auto">
       <div className="bg-white/90 backdrop-blur-sm rounded-[1.75rem] border border-slate-200/80 p-6 sm:p-8 shadow-xl shadow-slate-200/50 space-y-6">
+        {/* Request help (task) vs. sell an item (Marketplace listing) */}
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-slate-200/70" role="tablist" aria-label="What do you want to post?">
+          {[
+            [false, '🙋 Request help'],
+            [true, '🏷️ Sell an item'],
+          ].map(([value, label]) => (
+            <button
+              key={label}
+              type="button"
+              role="tab"
+              aria-selected={selling === value}
+              onClick={() => setSelling(value)}
+              className={`py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all ${
+                selling === value ? 'bg-white text-[#0F5257] shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {selling ? (
+          <>
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display">Sell on the Marketplace</h1>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1">Land &amp; property, vehicles or second-hand goods. Listings go live after a quick review.</p>
+            </div>
+            <SellForm />
+          </>
+        ) : (
+          <>
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display">Post a request</h1>
@@ -441,6 +449,8 @@ function PostRequest() {
               </button>
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
     </section>

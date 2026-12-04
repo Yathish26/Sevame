@@ -12,9 +12,20 @@ const STATUS = {
 
 const btn = 'px-3 py-2 rounded-xl text-xs font-extrabold transition-all disabled:opacity-60'
 
+// e.g. 4 -> ★★★★☆ (4/5), so a low rating can't be mistaken for 5 stars.
+function Stars({ rating }) {
+  return (
+    <span className="whitespace-nowrap" aria-label={`${rating} out of 5 stars`}>
+      <strong className="text-amber-500">{'★'.repeat(rating)}</strong>
+      <span className="text-slate-300">{'★'.repeat(5 - rating)}</span>
+      <span className="ml-1 font-bold text-slate-700">({rating}/5)</span>
+    </span>
+  )
+}
+
 // A task in the signed-in user's own lists. role = 'poster' (I posted it) or 'helper' (I accepted it).
 function MyTaskCard({ task, role }) {
-  const { cancelTask, completeTask, rateTask, showToast } = useApp()
+  const { cancelTask, completeTask, rateTask, withdrawTask, showToast } = useApp()
   const [otp, setOtp] = useState('')
   const [busy, setBusy] = useState(false)
   const status = STATUS[task.status] || STATUS.open
@@ -33,6 +44,11 @@ function MyTaskCard({ task, role }) {
 
   const cancel = () => {
     if (window.confirm(`Cancel "${task.title}"?`)) run(() => cancelTask(task.id), 'Request cancelled.')
+  }
+  const withdraw = () => {
+    if (window.confirm(`Withdraw from "${task.title}"? It goes back on the feed and the poster is told you backed out.`)) {
+      run(() => withdrawTask(task.id), 'You withdrew from this task.')
+    }
   }
   const complete = () => {
     if (!/^\d{4}$/.test(otp)) return showToast('Enter the 4-digit OTP from the poster.', 'warn')
@@ -89,7 +105,7 @@ function MyTaskCard({ task, role }) {
         {role === 'poster' && task.status === 'completed' &&
           (task.rating ? (
             <p className="text-slate-700">
-              You rated {task.helperName || 'the helper'} <strong className="text-amber-600">{'★'.repeat(task.rating)}</strong>
+              You rated {task.helperName || 'the helper'} <Stars rating={task.rating} />
             </p>
           ) : (
             <div className="space-y-1.5">
@@ -123,6 +139,18 @@ function MyTaskCard({ task, role }) {
           </p>
         )}
 
+        {role === 'helper' && task.status === 'completed' && (
+          <p className="text-slate-700">
+            {task.rating ? (
+              <>
+                Poster&apos;s rating: <Stars rating={task.rating} />
+              </>
+            ) : (
+              <span className="text-slate-500">Completed (+5 pts) · not rated yet</span>
+            )}
+          </p>
+        )}
+
         {role === 'helper' && task.status === 'accepted' && (
           <div className="flex flex-wrap items-end gap-2">
             <div>
@@ -146,6 +174,9 @@ function MyTaskCard({ task, role }) {
               className={`${btn} bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-md hover:scale-105 active:scale-95`}
             >
               Verify &amp; Complete
+            </button>
+            <button type="button" onClick={withdraw} disabled={busy} className={`${btn} bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100`}>
+              Withdraw
             </button>
           </div>
         )}

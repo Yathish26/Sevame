@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/app-context.js'
 import { CATEGORIES, HOME_AREAS } from '../data/demo.js'
 import JobCard from '../components/JobCard.jsx'
+import Masonry from '../components/Masonry.jsx'
 import { MetricCards, ProfileHeader } from '../components/ProfileCard.jsx'
 import SignInCard from '../components/SignInCard.jsx'
 import FeedStatus from '../components/FeedStatus.jsx'
@@ -274,11 +275,7 @@ function Home() {
         {jobsStatus !== 'ready' ? (
           <FeedStatus status={jobsStatus} onRetry={refreshJobs} />
         ) : filtered.length > 0 ? (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filtered.map((job) => (
-              <JobCard key={job.id} job={job} />
-            ))}
-          </div>
+          <Masonry items={filtered} getKey={(job) => job.id} renderItem={(job) => <JobCard job={job} />} />
         ) : (
           <div className="bg-white/90 backdrop-blur-sm rounded-[1.75rem] border border-slate-200/80 p-8 text-center text-sm text-slate-600 shadow-lg">
             No active tasks in {activeArea} right now.{' '}

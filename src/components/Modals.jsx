@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useApp } from '../context/app-context.js'
 import { TRUST_RULES } from '../data/demo.js'
 import { getCoords } from '../lib/api.js'
@@ -7,7 +8,7 @@ import AuthForm from './AuthForm.jsx'
 
 const MANGALURU_PIN = '12.8855°N, 74.8388°E'
 
-function ModalShell({ title, onClose, children, size = 'max-w-md', danger = false, header }) {
+export function ModalShell({ title, onClose, children, size = 'max-w-md', danger = false, header }) {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') onClose()
@@ -21,7 +22,9 @@ function ModalShell({ title, onClose, children, size = 'max-w-md', danger = fals
     }
   }, [onClose])
 
-  return (
+  // Portal to <body>: a parent with backdrop-blur or a transform (cards, admin panels)
+  // would otherwise trap this fixed overlay inside itself.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 modal-backdrop p-4"
       role="dialog"
@@ -44,7 +47,8 @@ function ModalShell({ title, onClose, children, size = 'max-w-md', danger = fals
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
