@@ -10,15 +10,15 @@ import { PolicyDocument, setCachedPolicy } from '../components/PolicyContent.jsx
 import { POLICY_DEFAULTS, POLICY_PLACEHOLDERS } from '../data/policyDefaults.js'
 
 const TABS = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'approvals', label: 'Approvals' },
-  { key: 'users', label: 'Users' },
-  { key: 'tasks', label: 'Tasks' },
-  { key: 'marketplace', label: 'Marketplace' },
-  { key: 'tickets', label: 'Tickets' },
-  { key: 'sos', label: 'SOS Alerts' },
-  { key: 'policies', label: 'Policies' },
-  { key: 'panel', label: 'Panel' },
+  { key: 'overview', label: 'Overview', icon: '📊', hint: 'Key numbers at a glance' },
+  { key: 'approvals', label: 'Approvals', icon: '✅', hint: 'Requests & listings waiting for review' },
+  { key: 'users', label: 'Users', icon: '👥', hint: 'Accounts, KYC, trust and bans' },
+  { key: 'tasks', label: 'Tasks', icon: '🧰', hint: 'Every posted request' },
+  { key: 'marketplace', label: 'Marketplace', icon: '🛒', hint: 'Items people are selling' },
+  { key: 'tickets', label: 'Tickets', icon: '🎫', hint: 'Support tickets & complaints' },
+  { key: 'sos', label: 'SOS Alerts', icon: '🚨', hint: 'Emergency alerts with GPS' },
+  { key: 'policies', label: 'Policies', icon: '📜', hint: 'Privacy Policy & Terms text' },
+  { key: 'panel', label: 'Panel', icon: '⚙️', hint: 'Site settings' },
 ]
 
 const card = 'bg-white/90 backdrop-blur-sm rounded-[1.75rem] border border-slate-200/80 shadow-lg shadow-slate-200/40'
@@ -292,7 +292,21 @@ function UsersTab() {
                     {u.phone ? ` · ${u.phone}` : ''}
                     {u.area ? ` · ${u.area}` : ''}
                   </p>
-                  <p className="text-[11px] text-slate-500">Joined {fmtDate(u.createdAt)}</p>
+                  <p className="text-[11px] text-slate-500">
+                    Joined {fmtDate(u.createdAt)}
+                    {' · '}
+                    {u.referredBy ? (
+                      <>
+                        Referred by{' '}
+                        <span className="font-bold text-amber-800">
+                          {u.referredBy.name} {u.referredBy.username}
+                        </span>{' '}
+                        <span className="text-slate-400">({u.referredBy.referralCode})</span>
+                      </>
+                    ) : (
+                      'No referrer'
+                    )}
+                  </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
                   <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200">Trust {u.trustScore}/30</span>
@@ -1702,7 +1716,13 @@ function Admin() {
   const goTo = (key) => setParams(key === 'overview' ? {} : { tab: key }, { replace: true })
 
   if (session.state === 'out') return <Navigate to="/admin/login" replace />
-  if (session.state === 'checking') return <div className="h-96 rounded-[1.75rem] bg-white/70 border border-slate-200/80 animate-pulse" aria-label="Loading" />
+  if (session.state === 'checking') {
+    return (
+      <div className="min-h-screen flex items-center justify-center" aria-label="Loading">
+        <img src="/logo.png" alt="Seva Mein" className="h-14 w-auto animate-pulse" />
+      </div>
+    )
+  }
 
   const signOut = () => {
     session.signOut()
@@ -1710,37 +1730,79 @@ function Admin() {
     navigate('/admin/login', { replace: true })
   }
 
+  const current = TABS.find((t) => t.key === tab)
+
   return (
-    <section className="app-view space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <span className="text-xs font-extrabold uppercase tracking-wider text-[#0F5257]">Seva Mein Admin</span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display">Dashboard</h1>
+    <div className="min-h-screen lg:flex">
+      {/* Sidebar (top bar on small screens) */}
+      <aside className="lg:w-64 lg:shrink-0 lg:h-screen lg:sticky lg:top-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col z-20">
+        <div className="flex items-center justify-between gap-3 px-4 lg:px-5 h-16 lg:h-20 border-b border-slate-100">
+          <Link to="/" className="flex items-center gap-2 group" aria-label="Go to the Seva Mein home page" title="Go to home page">
+            <img src="/logo.png" alt="Seva Mein" className="h-10 lg:h-12 w-auto group-hover:scale-[1.03] transition-transform" />
+          </Link>
+          <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold tracking-wider">ADMIN</span>
         </div>
-        <div className="flex items-center gap-3">
-          <p className="text-xs text-slate-500">Signed in as {session.admin?.username}</p>
-          <button type="button" onClick={signOut} className="px-3 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 transition-colors">
+
+        <nav
+          className="flex lg:flex-col gap-1 p-2 lg:p-3 overflow-x-auto lg:overflow-x-visible lg:overflow-y-auto no-scrollbar lg:flex-1"
+          role="tablist"
+          aria-label="Admin sections"
+          aria-orientation="vertical"
+        >
+          {TABS.map((t) => {
+            const active = tab === t.key
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => goTo(t.key)}
+                className={`flex items-center gap-3 px-3 py-2 lg:py-2.5 rounded-xl text-sm font-bold whitespace-nowrap text-left transition-all shrink-0 ${
+                  active ? 'bg-[#0F5257] text-white shadow-md shadow-teal-900/20' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <span className="text-base leading-none" aria-hidden="true">
+                  {t.icon}
+                </span>
+                {t.label}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="hidden lg:block p-4 border-t border-slate-100 space-y-2">
+          <p className="text-xs text-slate-500 truncate">
+            Signed in as <strong className="text-slate-800">{session.admin?.username}</strong>
+          </p>
+          <button
+            type="button"
+            onClick={signOut}
+            className="w-full px-3 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 transition-colors"
+          >
             Sign out
           </button>
         </div>
-      </div>
+      </aside>
 
-      <div className="flex items-center gap-1 p-1 rounded-full bg-slate-100/80 overflow-x-auto no-scrollbar" role="tablist" aria-label="Admin sections">
-        {TABS.map((t) => (
+      {/* Details */}
+      <main className="flex-1 min-w-0 px-3 sm:px-6 lg:px-8 py-5 lg:py-7 space-y-5">
+        <div className="flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display flex items-center gap-2">
+              <span aria-hidden="true">{current.icon}</span>
+              {current.label}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500">{current.hint}</p>
+          </div>
           <button
-            key={t.key}
             type="button"
-            role="tab"
-            aria-selected={tab === t.key}
-            onClick={() => goTo(t.key)}
-            className={`px-4 py-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all ${
-              tab === t.key ? 'bg-white text-[#0F5257] shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`}
+            onClick={signOut}
+            className="lg:hidden shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 transition-colors"
           >
-            {t.label}
+            Sign out
           </button>
-        ))}
-      </div>
+        </div>
 
       {tab === 'overview' && <Overview goTo={goTo} />}
       {tab === 'approvals' && <ApprovalsTab />}
@@ -1751,7 +1813,8 @@ function Admin() {
       {tab === 'sos' && <SosTab />}
       {tab === 'policies' && <PoliciesTab />}
       {tab === 'panel' && <PanelTab />}
-    </section>
+      </main>
+    </div>
   )
 }
 

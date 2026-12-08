@@ -39,12 +39,25 @@ function ScrollToTop() {
 }
 
 
-function App() {
+// Admin pages get their own full-screen layout (sidebar, no site header/footer/bottom nav).
+function Shell() {
+  const { pathname } = useLocation()
+  const isAdmin = pathname === '/admin' || pathname.startsWith('/admin/')
+
+  if (isAdmin) {
+    return (
+      <div className="relative z-[1] min-h-screen text-slate-900 antialiased bg-slate-50">
+        <Toasts />
+        <Routes>
+          <Route path="/admin" element={<Admin />} />
+          <Route path="/admin/login" element={<AdminLogin />} />
+          <Route path="*" element={<Admin />} />
+        </Routes>
+      </div>
+    )
+  }
+
   return (
-    <AppProvider>
-      <BrowserRouter>
-        <ScrollToTop />
-        <RouteSeo />
         <div className="relative z-[1] min-h-screen flex flex-col text-slate-900 antialiased pb-24 md:pb-12">
           <Background />
           <Toasts />
@@ -64,8 +77,6 @@ function App() {
               <Route path="/register" element={<AuthPage mode="register" />} />
               <Route path="/affiliate" element={<Affiliate />} />
               <Route path="/ref/:code" element={<RefCapture />} />
-              <Route path="/admin" element={<Admin />} />
-              <Route path="/admin/login" element={<AdminLogin />} />
               <Route path="*" element={<Home />} />
             </Routes>
           </main>
@@ -73,6 +84,16 @@ function App() {
           <MobileNav />
           <Modals />
         </div>
+  )
+}
+
+function App() {
+  return (
+    <AppProvider>
+      <BrowserRouter>
+        <ScrollToTop />
+        <RouteSeo />
+        <Shell />
       </BrowserRouter>
     </AppProvider>
   )

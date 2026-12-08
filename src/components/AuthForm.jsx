@@ -8,7 +8,8 @@ const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD = 6
 
-const EMPTY = { name: '', username: '', email: '', emailCode: '', login: '', password: '', confirm: '', agree: false }
+const EMPTY = { name: '', username: '', email: '', emailCode: '', ref: '', login: '', password: '', confirm: '', agree: false }
+const REF_PATTERN = /^[A-Za-z0-9]{4,16}$/
 
 const fieldCls = 'field px-3.5 py-2.5 rounded-xl'
 const labelCls = 'block text-xs font-bold text-slate-700 mb-1'
@@ -30,6 +31,7 @@ function validate(mode, form, codeSentTo, testMode) {
     /* Admin → Panel test mode: no email code needed */
   } else if (codeSentTo !== form.email.trim().toLowerCase()) errors.email = 'Press "Send code" to verify this email.'
   else if (!/^\d{6}$/.test(form.emailCode)) errors.emailCode = 'Enter the 6-digit code we emailed you.'
+  if (form.ref.trim() && !REF_PATTERN.test(form.ref.trim())) errors.ref = 'Referral codes are 4–16 letters or numbers.'
   if (form.password.length < MIN_PASSWORD) errors.password = `At least ${MIN_PASSWORD} characters.`
   if (form.confirm !== form.password) errors.confirm = 'Passwords do not match.'
   if (!form.agree) errors.agree = 'Please accept the Terms and Privacy Policy.'
@@ -41,7 +43,8 @@ function validate(mode, form, codeSentTo, testMode) {
 function AuthForm({ mode, onSwitch, onDone }) {
   const { login, register, sendSignupCode, showToast, site } = useApp()
   const testMode = mode !== 'login' && site.signupTestMode === true
-  const [form, setForm] = useState(EMPTY)
+  // Referral code from a /ref/ link is prefilled; people can also type one in or clear it.
+  const [form, setForm] = useState(() => ({ ...EMPTY, ref: getReferral() || '' }))
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -53,7 +56,6 @@ function AuthForm({ mode, onSwitch, onDone }) {
   const [sendingCode, setSendingCode] = useState(false)
   const [resendLeft, startResend] = useCountdown()
   const isLogin = mode === 'login'
-  const referral = !isLogin ? getReferral() : null
 
   const set = (key) => (e) => {
     const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value
@@ -115,6 +117,7 @@ function AuthForm({ mode, onSwitch, onDone }) {
           username: form.username.replace(/^@/, '').trim().toLowerCase(),
           email: form.email.trim(),
           emailCode: testMode ? undefined : form.emailCode,
+          ref: form.ref.trim().toUpperCase(),
           password: form.password,
         })
         showToast('Account created! Welcome to Seva Mein.', 'success')
@@ -122,7 +125,8 @@ function AuthForm({ mode, onSwitch, onDone }) {
       setForm(EMPTY)
       onDone?.()
     } catch (err) {
-      if (!isLogin && /code/i.test(err.message) && err.status === 400) setErrors((errs) => ({ ...errs, emailCode: err.message }))
+      if (!isLogin && /referral/i.test(err.message) && err.status === 400) setErrors((errs) => ({ ...errs, ref: err.message }))
+      else if (!isLogin && /code/i.test(err.message) && err.status === 400) setErrors((errs) => ({ ...errs, emailCode: err.message }))
       else setServerError(err.message)
     } finally {
       setBusy(false)
@@ -149,12 +153,6 @@ function AuthForm({ mode, onSwitch, onDone }) {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-3.5 text-sm">
-      {referral && (
-        <p className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-          🎁 You were invited with referral code <strong>{referral}</strong>. It&apos;s applied automatically.
-        </p>
-      )}
-
       {isLogin ? (
         <div>
           <label htmlFor={`${mode}-login`} className={labelCls}>
@@ -248,6 +246,34 @@ function AuthForm({ mode, onSwitch, onDone }) {
               {errors.emailCode && <p className={errorCls}>{errors.emailCode}</p>}
             </div>
           )}
+          <div>
+            <label htmlFor="register-ref" className={labelCls}>
+              Referral code <span className="font-medium text-slate-400">(optional)</span>
+            </label>
+            <input
+              id="register-ref"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              maxLength={16}
+              value={form.ref}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, ref: e.target.value.replace(/\s+/g, '').toUpperCase() }))
+                setErrors((errs) => ({ ...errs, ref: undefined }))
+                setServerError('')
+              }}
+              aria-invalid={!!errors.ref}
+              placeholder="e.g. 3FA9C21B"
+              className={`${fieldCls} uppercase tracking-wider`}
+            />
+            {errors.ref ? (
+              <p className={errorCls}>{errors.ref}</p>
+            ) : (
+              <p className="text-[11px] text-slate-500 mt-1">
+                {form.ref ? '🎁 Your friend who invited you will be credited.' : 'Got a code from a friend? Enter it here.'}
+              </p>
+            )}
+          </div>
         </>
       )}
 

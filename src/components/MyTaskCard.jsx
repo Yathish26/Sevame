@@ -25,7 +25,7 @@ function Stars({ rating }) {
 
 // A task in the signed-in user's own lists. role = 'poster' (I posted it) or 'helper' (I accepted it).
 function MyTaskCard({ task, role }) {
-  const { cancelTask, completeTask, rateTask, withdrawTask, showToast } = useApp()
+  const { cancelTask, deleteTask, completeTask, rateTask, withdrawTask, showToast } = useApp()
   const [otp, setOtp] = useState('')
   const [busy, setBusy] = useState(false)
   const status = STATUS[task.status] || STATUS.open
@@ -44,6 +44,9 @@ function MyTaskCard({ task, role }) {
 
   const cancel = () => {
     if (window.confirm(`Cancel "${task.title}"?`)) run(() => cancelTask(task.id), 'Request cancelled.')
+  }
+  const remove = () => {
+    if (window.confirm(`Delete "${task.title}" from your profile? This can't be undone.`)) run(() => deleteTask(task.id), 'Request deleted.')
   }
   const withdraw = () => {
     if (window.confirm(`Withdraw from "${task.title}"? It goes back on the feed and the poster is told you backed out.`)) {
@@ -130,6 +133,12 @@ function MyTaskCard({ task, role }) {
         {role === 'poster' && ['pending', 'open', 'accepted'].includes(task.status) && (
           <button type="button" onClick={cancel} disabled={busy} className={`${btn} bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100`}>
             Cancel request
+          </button>
+        )}
+
+        {role === 'poster' && ['cancelled', 'rejected'].includes(task.status) && (
+          <button type="button" onClick={remove} disabled={busy} className={`${btn} bg-white text-rose-700 border border-rose-200 hover:bg-rose-50`}>
+            🗑 Delete
           </button>
         )}
 

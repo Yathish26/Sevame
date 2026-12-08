@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/app-context.js'
 import { adminApi, getAdminToken, setAdminToken } from '../lib/api.js'
 
@@ -39,8 +39,11 @@ function AdminLogin() {
   }
 
   return (
-    <section className="app-view max-w-md mx-auto">
-      <div className="bg-white/90 backdrop-blur-sm rounded-[1.75rem] border border-slate-200/80 p-6 sm:p-8 shadow-xl shadow-slate-200/50 space-y-5">
+    <section className="app-view min-h-screen flex flex-col items-center justify-center px-4 py-10 gap-6">
+      <Link to="/" aria-label="Go to the Seva Mein home page" title="Go to home page">
+        <img src="/logo.png" alt="Seva Mein" className="h-14 sm:h-16 w-auto hover:scale-[1.03] transition-transform" />
+      </Link>
+      <div className="w-full max-w-md bg-white/90 backdrop-blur-sm rounded-[1.75rem] border border-slate-200/80 p-6 sm:p-8 shadow-xl shadow-slate-200/50 space-y-5">
         <div className="space-y-1">
           <span className="inline-flex px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold tracking-wider">ADMIN</span>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display">Admin sign in</h1>
@@ -99,6 +102,9 @@ function AdminLogin() {
           </button>
         </form>
       </div>
+      <Link to="/" className="text-xs font-bold text-slate-500 hover:text-[#0F5257]">
+        ← Back to Seva Mein
+      </Link>
     </section>
   )
 }

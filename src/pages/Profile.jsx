@@ -83,12 +83,22 @@ function MyListings() {
   }, [load])
 
   const act = async (l, kind) => {
-    const confirmText = kind === 'sold' ? `Mark "${l.title}" as sold? It will be taken off the Marketplace.` : `Remove "${l.title}" from the Marketplace?`
+    const confirmText = {
+      sold: `Mark "${l.title}" as sold? It will be taken off the Marketplace.`,
+      remove: `Remove "${l.title}" from the Marketplace?`,
+      delete: `Delete "${l.title}" from your profile? This can't be undone.`,
+    }[kind]
     if (!window.confirm(confirmText)) return
     setBusyId(l.id)
     try {
-      const data = await api(`/listings/${encodeURIComponent(l.id)}${kind === 'sold' ? '/sold' : ''}`, { method: kind === 'sold' ? 'POST' : 'DELETE' })
-      setListings((list) => list.map((x) => (x.id === l.id ? data.listing : x)))
+      const path = `/listings/${encodeURIComponent(l.id)}`
+      const data =
+        kind === 'sold'
+          ? await api(`${path}/sold`, { method: 'POST' })
+          : kind === 'delete'
+            ? await api(`${path}/delete`, { method: 'POST' })
+            : await api(path, { method: 'DELETE' })
+      setListings((list) => (kind === 'delete' ? list.filter((x) => x.id !== l.id) : list.map((x) => (x.id === l.id ? data.listing : x))))
       showToast(data.message, 'success')
     } catch (err) {
       showToast(err.message, 'error')
@@ -141,6 +151,11 @@ function MyListings() {
                     {['pending', 'active'].includes(l.status) && (
                       <button type="button" disabled={busyId === l.id} onClick={() => act(l, 'remove')} className={`${smallBtn} bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100`}>
                         Remove
+                      </button>
+                    )}
+                    {['removed', 'sold', 'rejected'].includes(l.status) && (
+                      <button type="button" disabled={busyId === l.id} onClick={() => act(l, 'delete')} className={`${smallBtn} bg-white border border-rose-200 text-rose-700 hover:bg-rose-50`}>
+                        🗑 Delete
                       </button>
                     )}
                   </>

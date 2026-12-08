@@ -121,7 +121,9 @@ export function AppProvider({ children }) {
 
   const register = useCallback(
     async (fields) => {
-      const data = await api('/auth/register', { method: 'POST', body: { ...fields, ref: getReferral() || undefined } })
+      // fields.ref is the code on the signup form (prefilled from a /ref/ link); '' means the user cleared it.
+      const ref = fields.ref !== undefined ? fields.ref.trim() : getReferral()
+      const data = await api('/auth/register', { method: 'POST', body: { ...fields, ref: ref || undefined } })
       setReferral(null)
       startSession(data)
     },
@@ -224,6 +226,13 @@ export function AppProvider({ children }) {
     replaceMine('posted', data.task)
   }, [])
 
+  // Removes a cancelled/rejected request from my posted list (admins still keep the record).
+  const deleteTask = useCallback(async (code) => {
+    const data = await api(`/tasks/${encodeURIComponent(code)}/delete`, { method: 'POST' })
+    setMyTasks((m) => ({ ...m, posted: m.posted.filter((t) => t.id !== code) }))
+    return data
+  }, [])
+
   // ---------- Support ----------
 
   const addTicket = useCallback(async (title, summary, reference) => {
@@ -270,6 +279,7 @@ export function AppProvider({ children }) {
       completeTask,
       rateTask,
       cancelTask,
+      deleteTask,
       addTicket,
       logSos,
     }),
@@ -278,7 +288,7 @@ export function AppProvider({ children }) {
       user, authReady, jobs, jobsStatus, myTasks, tickets, toasts, activeModal, selectedJob,
       showToast, openModal, closeModal, openAcceptModal, refreshJobs, refreshMine, refreshUser,
       login, register, logout, requireLogin, updateProfile, changePassword, sendSignupCode, forgotPassword, resetPassword, verifyKyc,
-      postTask, acceptTask, withdrawTask, completeTask, rateTask, cancelTask, addTicket, logSos,
+      postTask, acceptTask, withdrawTask, completeTask, rateTask, cancelTask, deleteTask, addTicket, logSos,
     ],
   )
 
