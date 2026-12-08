@@ -124,7 +124,7 @@ function ForgotPassword({ initialEmail = '', onBack, onDone }) {
                 setServerError('')
               }}
               aria-invalid={!!errors.email}
-              placeholder="you@example.com"
+              placeholder="Email"
               className={fieldCls}
             />
             {errors.email && <p className={errorCls}>{errors.email}</p>}

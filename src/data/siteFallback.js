@@ -10,4 +10,6 @@ export const SITE_FALLBACK = {
   grievanceEmail: 'grievance@sevamein.com',
   jurisdiction: 'Mangaluru, Dakshina Kannada, Karnataka',
   emergencyNumber: '112',
+  referralPercent: 10, // REFERRAL_PERCENT in constants.js
+  signupTestMode: false, // Admin → Panel test mode (signup without email code)
 }

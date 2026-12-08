@@ -14,7 +14,7 @@ const fieldCls = 'field px-3.5 py-2.5 rounded-xl'
 const labelCls = 'block text-xs font-bold text-slate-700 mb-1'
 const errorCls = 'text-[11px] font-semibold text-rose-600 mt-1'
 
-function validate(mode, form, codeSentTo) {
+function validate(mode, form, codeSentTo, testMode) {
   const errors = {}
   if (mode === 'login') {
     if (!form.login.trim()) errors.login = 'Enter your email or username.'
@@ -26,7 +26,9 @@ function validate(mode, form, codeSentTo) {
     errors.username = '3–30 characters: letters, numbers or underscores.'
   }
   if (!EMAIL_PATTERN.test(form.email.trim())) errors.email = 'Enter a valid email address.'
-  else if (codeSentTo !== form.email.trim().toLowerCase()) errors.email = 'Press "Send code" to verify this email.'
+  else if (testMode) {
+    /* Admin → Panel test mode: no email code needed */
+  } else if (codeSentTo !== form.email.trim().toLowerCase()) errors.email = 'Press "Send code" to verify this email.'
   else if (!/^\d{6}$/.test(form.emailCode)) errors.emailCode = 'Enter the 6-digit code we emailed you.'
   if (form.password.length < MIN_PASSWORD) errors.password = `At least ${MIN_PASSWORD} characters.`
   if (form.confirm !== form.password) errors.confirm = 'Passwords do not match.'
@@ -37,7 +39,8 @@ function validate(mode, form, codeSentTo) {
 // Login / register form used by the /login and /register pages and by the sign-in modal.
 // `onSwitch(mode)` swaps between the two; `onDone()` runs after a successful sign-in.
 function AuthForm({ mode, onSwitch, onDone }) {
-  const { login, register, sendSignupCode, showToast } = useApp()
+  const { login, register, sendSignupCode, showToast, site } = useApp()
+  const testMode = mode !== 'login' && site.signupTestMode === true
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
@@ -59,7 +62,7 @@ function AuthForm({ mode, onSwitch, onDone }) {
     setServerError('')
   }
 
-  const emailVerifiedStep = !isLogin && codeSentTo && codeSentTo === form.email.trim().toLowerCase()
+  const emailVerifiedStep = !isLogin && !testMode && codeSentTo && codeSentTo === form.email.trim().toLowerCase()
 
   const sendCode = async () => {
     const email = form.email.trim().toLowerCase()
@@ -96,7 +99,7 @@ function AuthForm({ mode, onSwitch, onDone }) {
 
   const submit = async (e) => {
     e.preventDefault()
-    const found = validate(mode, form, codeSentTo)
+    const found = validate(mode, form, codeSentTo, testMode)
     setErrors(found)
     if (Object.values(found).some(Boolean)) return
 
@@ -111,7 +114,7 @@ function AuthForm({ mode, onSwitch, onDone }) {
           name: form.name.trim(),
           username: form.username.replace(/^@/, '').trim().toLowerCase(),
           email: form.email.trim(),
-          emailCode: form.emailCode,
+          emailCode: testMode ? undefined : form.emailCode,
           password: form.password,
         })
         showToast('Account created! Welcome to Seva Mein.', 'success')
@@ -204,9 +207,10 @@ function AuthForm({ mode, onSwitch, onDone }) {
                 value={form.email}
                 onChange={set('email')}
                 aria-invalid={!!errors.email}
-                placeholder="you@example.com"
+                placeholder="Email"
                 className={fieldCls}
               />
+              {!testMode && (
               <button
                 type="button"
                 onClick={sendCode}
@@ -215,9 +219,12 @@ function AuthForm({ mode, onSwitch, onDone }) {
               >
                 {sendingCode ? 'Sending…' : emailVerifiedStep ? (resendLeft > 0 ? `Resend ${resendLeft}s` : 'Resend code') : 'Send code'}
               </button>
+              )}
             </div>
             {errors.email ? (
               <p className={errorCls}>{errors.email}</p>
+            ) : testMode ? (
+              <p className="text-[11px] font-semibold text-amber-700 mt-1">Test mode is on — no verification code needed.</p>
             ) : (
               !emailVerifiedStep && <p className="text-[11px] text-slate-500 mt-1">We&apos;ll email you a 6-digit code to verify it.</p>
             )}

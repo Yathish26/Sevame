@@ -117,14 +117,15 @@ function Hero() {
 }
 
 function AffiliateCard() {
-  const { user, showToast, requireLogin } = useApp()
+  const { user, showToast, requireLogin, site } = useApp()
   const link = user?.affiliateLink || ''
+  const pct = site.referralPercent ?? 10
 
   const copy = async () => {
     if (!requireLogin('Sign in to get your referral link.')) return
     try {
       await navigator.clipboard.writeText(user.affiliateLink)
-      showToast('Affiliate link copied! Earn 10% once after referral completes first task.', 'success')
+      showToast('Affiliate link copied! Earn ${pct}% once after referral completes first task.', 'success')
     } catch {
       showToast('Could not copy automatically — select the link and press Ctrl+C / Cmd+C.', 'warn')
     }
@@ -142,10 +143,10 @@ function AffiliateCard() {
           <span className="text-xs font-bold text-amber-900">One-Time Payout Rule</span>
         </div>
         <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 font-display">
-          Refer &amp; Earn <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-600 to-rose-600">10%</span> Commission
+          Refer &amp; Earn <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-600 to-rose-600">{pct}%</span> Commission
         </h2>
         <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-          Share your Mangaluru campus &amp; neighborhood invite link. You earn <strong>10% once</strong> on your referred friend&apos;s{' '}
+          Share your Mangaluru campus &amp; neighborhood invite link. You earn <strong>{pct}% once</strong> on your referred friend&apos;s{' '}
           <strong>first completed task</strong>.
         </p>
       </div>

@@ -29,6 +29,11 @@ export const ROUTE_SEO = {
     description:
       'Get help with your Seva Mein account, tasks and payments. Raise a support ticket, use the SOS safety feature or contact our grievance officer.',
   },
+  '/affiliate': {
+    title: 'Affiliate Dashboard — Refer & Earn 10% | Seva Mein',
+    description:
+      'Track the people who joined Seva Mein with your referral link, their KYC and first-task progress, and your 10% affiliate earnings.',
+  },
   '/policies': {
     title: 'Terms, Privacy Policy & Trust Rules | Seva Mein',
     description:

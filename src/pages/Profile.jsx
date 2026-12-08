@@ -161,7 +161,7 @@ function MyListings() {
 }
 
 function Profile() {
-  const { user, myTasks, openModal, logout } = useApp()
+  const { user, myTasks, openModal, logout, site } = useApp()
   const [editing, setEditing] = useState(false)
 
   // Bring the edit card into view when it opens.
@@ -248,13 +248,13 @@ function Profile() {
 
           <div className="bg-gradient-to-br from-amber-100/95 via-orange-50 to-rose-50/80 rounded-[1.75rem] border border-amber-300/80 p-6 shadow-lg shadow-amber-200/40 space-y-2">
             <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-black bg-gradient-to-r from-orange-600 to-rose-600 text-white shadow-md">
-              🔥 Refer &amp; Earn 10%
+              🔥 Refer &amp; Earn {site.referralPercent ?? 10}%
             </span>
             <p className="text-xs text-slate-700 break-all">
               Your link: <strong>{user.affiliateLink}</strong>
             </p>
-            <Link to="/" className="inline-block text-xs font-bold text-[#0F5257] hover:underline">
-              Copy from the home page →
+            <Link to="/affiliate" className="inline-block text-xs font-bold text-[#0F5257] hover:underline">
+              Open affiliate dashboard →
             </Link>
           </div>
         </div>

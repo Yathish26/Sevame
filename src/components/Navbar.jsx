@@ -6,6 +6,7 @@ const links = [
   { to: '/browse', label: 'Browse Jobs' },
   { to: '/post', label: '+ Post Request' },
   { to: '/marketplace', label: 'Marketplace' }, // Tickets now live on the Profile page (and /support)
+  { to: '/affiliate', label: 'Affiliate' },
   { to: '/profile', label: 'Profile' },
   { to: '/policies', label: 'Policies' },
 ]

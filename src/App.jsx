@@ -3,7 +3,6 @@ import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { AppProvider } from './context/AppProvider.jsx'
 import Background from './components/Background.jsx'
 import RouteSeo from './components/RouteSeo.jsx'
-import NoticeBar from './components/NoticeBar.jsx'
 import Navbar from './components/Navbar.jsx'
 import Footer from './components/Footer.jsx'
 import MobileNav from './components/MobileNav.jsx'
@@ -19,6 +18,7 @@ import Profile from './pages/Profile.jsx'
 import PrivacyPolicy from './pages/PrivacyPolicy.jsx'
 import TermsAndConditions from './pages/TermsAndConditions.jsx'
 import RefCapture from './pages/RefCapture.jsx'
+import Affiliate from './pages/Affiliate.jsx'
 import AuthPage from './pages/AuthPage.jsx'
 import Admin from './pages/Admin.jsx'
 import AdminLogin from './pages/AdminLogin.jsx'
@@ -48,7 +48,6 @@ function App() {
         <div className="relative z-[1] min-h-screen flex flex-col text-slate-900 antialiased pb-24 md:pb-12">
           <Background />
           <Toasts />
-          <NoticeBar />
           <Navbar />
           <main className="relative z-10 flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-5 sm:pt-7">
             <Routes>
@@ -63,6 +62,7 @@ function App() {
               <Route path="/terms-and-conditions" element={<TermsAndConditions />} />
               <Route path="/login" element={<AuthPage mode="login" />} />
               <Route path="/register" element={<AuthPage mode="register" />} />
+              <Route path="/affiliate" element={<Affiliate />} />
               <Route path="/ref/:code" element={<RefCapture />} />
               <Route path="/admin" element={<Admin />} />
               <Route path="/admin/login" element={<AdminLogin />} />

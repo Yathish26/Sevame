@@ -1063,7 +1063,19 @@ const PANEL_FIELDS = [
   { key: 'grievanceEmail', label: 'Grievance email', type: 'email', hint: 'Shown on Support, Privacy Policy and Google structured data.' },
   { key: 'jurisdiction', label: 'Jurisdiction', hint: 'Legal jurisdiction shown on Support and Privacy Policy.' },
   { key: 'emergencyNumber', label: 'Emergency number', inputMode: 'tel', hint: 'Used by every SOS button and “Call” link.' },
+  {
+    key: 'referralPercent',
+    label: 'Affiliate reward (%)',
+    type: 'number',
+    inputMode: 'decimal',
+    min: 0,
+    max: 100,
+    step: 0.5,
+    placeholder: '10',
+    hint: 'One-time reward a referrer earns: this % of their referred friend’s first completed task. Applies to tasks completed after saving.',
+  },
 ]
+const panelValue = (v) => String(v ?? '').trim()
 
 function PanelTab() {
   const { showToast, setSite } = useApp()
@@ -1107,7 +1119,8 @@ function PanelTab() {
 
   const adminEmails = form.adminEmails || []
   const dirty =
-    PANEL_FIELDS.some(({ key }) => form[key] !== saved[key]) ||
+    PANEL_FIELDS.some(({ key }) => panelValue(form[key]) !== panelValue(saved[key])) ||
+    !!form.signupTestMode !== !!saved.signupTestMode ||
     !!mailPassword.trim() ||
     clearMailPassword ||
     !!newAdminEmail.trim() ||
@@ -1137,15 +1150,21 @@ function PanelTab() {
 
   const save = async (e) => {
     e.preventDefault()
-    const missing = PANEL_FIELDS.find(({ key }) => !String(form[key] || '').trim())
+    const missing = PANEL_FIELDS.find(({ key }) => !panelValue(form[key]))
     if (missing) {
       setFieldError({ [missing.key]: 'Required.' })
+      return
+    }
+    const pct = Number(form.referralPercent)
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+      setFieldError({ referralPercent: 'Enter a number from 0 to 100.' })
       return
     }
     setBusy(true)
     setFieldError({})
     try {
-      const body = Object.fromEntries(PANEL_FIELDS.map(({ key }) => [key, form[key]]))
+      const body = Object.fromEntries(PANEL_FIELDS.map(({ key, type }) => [key, type === 'number' ? Number(form[key]) : form[key]]))
+      body.signupTestMode = !!form.signupTestMode
       if (mailPassword.trim()) body.mailAppPassword = mailPassword
       else if (clearMailPassword) body.clearMailAppPassword = true
       // An address typed but not yet "Add"ed is saved too (the server checks and de-duplicates it).
@@ -1190,8 +1209,11 @@ function PanelTab() {
               id={`panel-${f.key}`}
               type={f.type || 'text'}
               inputMode={f.inputMode}
+              min={f.min}
+              max={f.max}
+              step={f.step}
               placeholder={f.placeholder}
-              value={form[f.key] || ''}
+              value={form[f.key] ?? ''}
               onChange={set(f.key)}
               aria-invalid={!!fieldError[f.key]}
               className={fieldCls}
@@ -1203,6 +1225,37 @@ function PanelTab() {
             )}
           </div>
         ))}
+
+        <div
+          className={`md:col-span-2 p-4 rounded-2xl border flex items-start justify-between gap-4 ${
+            form.signupTestMode ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'
+          }`}
+        >
+          <div>
+            <p className="text-xs font-bold text-slate-800">
+              Test mode{' '}
+              {form.signupTestMode && (
+                <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-white align-middle">ON</span>
+              )}
+            </p>
+            <p className="text-[11px] text-slate-600 mt-1">
+              When on, new accounts are created <strong>without</strong> the emailed 6-digit verification code. Use it for testing only — anyone can
+              then sign up with an email they don&apos;t own. Those accounts are saved as email-not-verified.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!!form.signupTestMode}
+            aria-label="Test mode"
+            onClick={() => setForm((f) => ({ ...f, signupTestMode: !f.signupTestMode }))}
+            className={`relative shrink-0 w-12 h-7 rounded-full transition-colors ${form.signupTestMode ? 'bg-amber-500' : 'bg-slate-300'}`}
+          >
+            <span
+              className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${form.signupTestMode ? 'translate-x-5' : ''}`}
+            />
+          </button>
+        </div>
 
         <div className="md:col-span-2">
           <div className="flex items-center justify-between gap-2 mb-1">

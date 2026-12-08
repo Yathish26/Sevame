@@ -262,8 +262,8 @@ const MODAL_TICKET_CATEGORIES = [
   'Report Rule Breach / Scam',
   'Task Dispute / Payment Issue',
   'Trust Score Appeal',
-  'Affiliate 10% Transfer Support',
-  'Harrasment and Sexual Misconduct'
+  'Harrasment and Sexual Misconduct',
+  'Others'
 ]
 
 function TicketModal() {
