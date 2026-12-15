@@ -1,16 +1,53 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/app-context.js'
+import { api } from '../lib/api.js'
 import { AREA_GROUPS, BROWSE_AREAS, CATEGORIES } from '../data/demo.js'
-import JobCard from '../components/JobCard.jsx'
+import JobCard, { JobDetail } from '../components/JobCard.jsx'
 import Masonry from '../components/Masonry.jsx'
 import FeedStatus from '../components/FeedStatus.jsx'
 
 const DEFAULTS = { search: '', area: 'All', category: 'All', sort: 'recent', urgentOnly: false }
 
+// Opens the task from a shared link (/browse?task=SM-…): from the loaded feed, or fetched on its own.
+function SharedTask({ code, onClose }) {
+  const { jobs, jobsStatus, showToast } = useApp()
+  const fromFeed = jobs.find((j) => j.id === code)
+  const [fetched, setFetched] = useState(null)
+
+  useEffect(() => {
+    if (fromFeed || jobsStatus === 'loading') return
+    let alive = true
+    api(`/tasks/${encodeURIComponent(code)}`)
+      .then((data) => alive && setFetched(data.task))
+      .catch(() => {
+        if (!alive) return
+        showToast('This request is no longer available.', 'warn')
+        onClose()
+      })
+    return () => {
+      alive = false
+    }
+  }, [code, fromFeed, jobsStatus, showToast, onClose])
+
+  const job = fromFeed || fetched
+  return job ? <JobDetail job={job} onClose={onClose} /> : null
+}
+
 function Browse() {
   const { jobs, jobsStatus, refreshJobs } = useApp()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const sharedCode = params.get('task')
+  const closeShared = useCallback(() => {
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p)
+        next.delete('task')
+        return next
+      },
+      { replace: true },
+    )
+  }, [setParams])
   const [filters, setFilters] = useState(() => ({
     ...DEFAULTS,
     category: CATEGORIES.some((c) => c.name === params.get('category')) ? params.get('category') : 'All',
@@ -48,6 +85,7 @@ function Browse() {
 
   return (
     <section className="app-view space-y-6">
+      {sharedCode && <SharedTask key={sharedCode} code={sharedCode} onClose={closeShared} />}
       <div className="bg-white/90 backdrop-blur-sm rounded-[1.75rem] border border-slate-200/80 p-5 sm:p-7 shadow-lg shadow-slate-200/40 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>

@@ -3,6 +3,7 @@ import { useApp } from '../context/app-context.js'
 import { api } from '../lib/api.js'
 import { ModalShell } from './Modals.jsx'
 import PhotoViewer from './PhotoViewer.jsx'
+import ShareButton from './ShareButton.jsx'
 import { emojiFor, formatPrice, hasCondition, LISTING_STATUS_LABEL } from '../data/marketplace.js'
 
 const primaryBtn =
@@ -152,11 +153,14 @@ export function ListingDetailModal({ listing, isMine, onClose }) {
             {listing.sellerKyc ? ' · ✓ KYC' : ''}
           </p>
         </div>
-        {isMine ? (
-          <span className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">Your listing</span>
-        ) : listing.status === 'active' ? (
-          <ContactSeller listing={listing} />
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {listing.status === 'active' && <ShareButton kind="listing" item={listing} />}
+          {isMine ? (
+            <span className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">Your listing</span>
+          ) : listing.status === 'active' ? (
+            <ContactSeller listing={listing} />
+          ) : null}
+        </div>
       </div>
 
       <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -212,6 +216,7 @@ function ListingCard({ listing, actions, showStatus = false }) {
           {listing.negotiable && <p className="text-[10px] font-bold text-emerald-700 -mt-0.5">Negotiable</p>}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          {listing.status === 'active' && <ShareButton kind="listing" item={listing} />}
           <button type="button" onClick={() => setViewing(true)} className={viewBtn}>
             View
           </button>

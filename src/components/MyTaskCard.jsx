@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useApp } from '../context/app-context.js'
+import ShareButton from './ShareButton.jsx'
 
 const STATUS = {
   pending: { label: 'Awaiting approval', cls: 'from-violet-100 to-purple-100 text-violet-800' },
@@ -46,7 +47,8 @@ function MyTaskCard({ task, role }) {
     if (window.confirm(`Cancel "${task.title}"?`)) run(() => cancelTask(task.id), 'Request cancelled.')
   }
   const remove = () => {
-    if (window.confirm(`Delete "${task.title}" from your profile? This can't be undone.`)) run(() => deleteTask(task.id), 'Request deleted.')
+    const live = ['pending', 'open'].includes(task.status) ? ' It will also be taken off the feed.' : ''
+    if (window.confirm(`Delete "${task.title}" from your profile?${live} This can't be undone.`)) run(() => deleteTask(task.id), 'Request deleted.')
   }
   const withdraw = () => {
     if (window.confirm(`Withdraw from "${task.title}"? It goes back on the feed and the poster is told you backed out.`)) {
@@ -130,16 +132,21 @@ function MyTaskCard({ task, role }) {
             </div>
           ))}
 
-        {role === 'poster' && ['pending', 'open', 'accepted'].includes(task.status) && (
-          <button type="button" onClick={cancel} disabled={busy} className={`${btn} bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100`}>
-            Cancel request
-          </button>
-        )}
-
-        {role === 'poster' && ['cancelled', 'rejected'].includes(task.status) && (
-          <button type="button" onClick={remove} disabled={busy} className={`${btn} bg-white text-rose-700 border border-rose-200 hover:bg-rose-50`}>
-            🗑 Delete
-          </button>
+        {role === 'poster' && (
+          <div className="flex flex-wrap gap-2">
+            {task.status === 'open' && <ShareButton kind="task" item={task} />}
+            {['pending', 'open', 'accepted'].includes(task.status) && (
+              <button type="button" onClick={cancel} disabled={busy} className={`${btn} bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100`}>
+                Cancel request
+              </button>
+            )}
+            {/* In-progress requests must be cancelled first, so a helper is never left on a hidden task. */}
+            {task.status !== 'accepted' && (
+              <button type="button" onClick={remove} disabled={busy} className={`${btn} bg-white text-rose-700 border border-rose-200 hover:bg-rose-50`}>
+                🗑 Delete
+              </button>
+            )}
+          </div>
         )}
 
         {role === 'helper' && (

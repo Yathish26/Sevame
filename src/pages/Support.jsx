@@ -79,7 +79,7 @@ function Support() {
                   type="text"
                   value={ref}
                   onChange={(e) => setRef(e.target.value)}
-                  placeholder="e.g., #SM-104 or @karthik_bejai"
+                  placeholder="e.g., SM-7KQ4XH or @karthik_bejai"
                   className={fieldCls}
                 />
               </div>

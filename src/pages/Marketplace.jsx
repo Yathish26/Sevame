@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useApp } from '../context/app-context.js'
 import { api } from '../lib/api.js'
 import { AREA_GROUPS } from '../data/demo.js'
 import { LISTING_CATEGORIES } from '../data/marketplace.js'
-import ListingCard from '../components/ListingCard.jsx'
+import ListingCard, { ListingDetailModal } from '../components/ListingCard.jsx'
 import Masonry from '../components/Masonry.jsx'
 
 const labelCls = 'block text-xs font-bold text-slate-700 mb-1'
@@ -20,7 +21,42 @@ function useDebounced(value, ms = 350) {
   return v
 }
 
+// Opens the listing from a shared link (/marketplace?listing=…).
+function SharedListing({ code, onClose }) {
+  const { user, showToast } = useApp()
+  const [listing, setListing] = useState(null)
+
+  useEffect(() => {
+    let alive = true
+    api(`/listings/${encodeURIComponent(code)}`)
+      .then((data) => alive && setListing(data.listing))
+      .catch(() => {
+        if (!alive) return
+        showToast('This listing is no longer available.', 'warn')
+        onClose()
+      })
+    return () => {
+      alive = false
+    }
+  }, [code, showToast, onClose])
+
+  if (!listing) return null
+  return <ListingDetailModal listing={listing} isMine={!!user && listing.sellerUsername === user.username} onClose={onClose} />
+}
+
 function Marketplace() {
+  const [params, setParams] = useSearchParams()
+  const sharedCode = params.get('listing')
+  const closeShared = useCallback(() => {
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p)
+        next.delete('listing')
+        return next
+      },
+      { replace: true },
+    )
+  }, [setParams])
   const [filters, setFilters] = useState(DEFAULTS)
   const search = useDebounced(filters.search)
   const [items, setItems] = useState([])
@@ -59,6 +95,7 @@ function Marketplace() {
 
   return (
     <section className="app-view space-y-6">
+      {sharedCode && <SharedListing key={sharedCode} code={sharedCode} onClose={closeShared} />}
       <div className="bg-white/90 backdrop-blur-sm rounded-[1.75rem] border border-slate-200/80 p-5 sm:p-7 shadow-lg shadow-slate-200/40 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>

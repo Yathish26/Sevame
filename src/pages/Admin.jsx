@@ -1091,6 +1091,14 @@ const PANEL_FIELDS = [
 ]
 const panelValue = (v) => String(v ?? '').trim()
 
+// Task urgencies as stored ("Normal") and as shown here ("Medium").
+const URGENCY_LEVELS = [
+  { key: 'High', label: 'High', tone: 'bg-rose-50 border-rose-200 text-rose-800' },
+  { key: 'Normal', label: 'Medium', tone: 'bg-sky-50 border-sky-200 text-sky-800' },
+  { key: 'Low', label: 'Low', tone: 'bg-slate-50 border-slate-200 text-slate-700' },
+]
+const urgencyChanged = (a, b) => URGENCY_LEVELS.some(({ key }) => panelValue(a?.[key]) !== panelValue(b?.[key]))
+
 function PanelTab() {
   const { showToast, setSite } = useApp()
   const [form, setForm] = useState(null)
@@ -1134,6 +1142,7 @@ function PanelTab() {
   const adminEmails = form.adminEmails || []
   const dirty =
     PANEL_FIELDS.some(({ key }) => panelValue(form[key]) !== panelValue(saved[key])) ||
+    urgencyChanged(form.urgencyPercent, saved.urgencyPercent) ||
     !!form.signupTestMode !== !!saved.signupTestMode ||
     !!mailPassword.trim() ||
     clearMailPassword ||
@@ -1174,10 +1183,20 @@ function PanelTab() {
       setFieldError({ referralPercent: 'Enter a number from 0 to 100.' })
       return
     }
+    const badUrgency = URGENCY_LEVELS.find(({ key }) => {
+      const raw = panelValue(form.urgencyPercent?.[key])
+      const n = Number(raw)
+      return !raw || !Number.isFinite(n) || n < 0 || n > 100
+    })
+    if (badUrgency) {
+      setFieldError({ urgencyPercent: `${badUrgency.label}: enter a number from 0 to 100.` })
+      return
+    }
     setBusy(true)
     setFieldError({})
     try {
       const body = Object.fromEntries(PANEL_FIELDS.map(({ key, type }) => [key, type === 'number' ? Number(form[key]) : form[key]]))
+      body.urgencyPercent = Object.fromEntries(URGENCY_LEVELS.map(({ key }) => [key, Number(form.urgencyPercent[key])]))
       body.signupTestMode = !!form.signupTestMode
       if (mailPassword.trim()) body.mailAppPassword = mailPassword
       else if (clearMailPassword) body.clearMailAppPassword = true
@@ -1239,6 +1258,44 @@ function PanelTab() {
             )}
           </div>
         ))}
+
+        <fieldset className="md:col-span-2 p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
+          <legend className="px-1 text-xs font-bold text-slate-700">Urgency (%)</legend>
+          <div className="grid grid-cols-3 gap-3">
+            {URGENCY_LEVELS.map((u) => (
+              <div key={u.key}>
+                <label htmlFor={`panel-urgency-${u.key}`} className={`inline-block mb-1 px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${u.tone}`}>
+                  {u.label}
+                </label>
+                <div className="relative">
+                  <input
+                    id={`panel-urgency-${u.key}`}
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    placeholder="0"
+                    value={form.urgencyPercent?.[u.key] ?? ''}
+                    onChange={(e) => {
+                      const value = e.target.value
+                      setForm((f) => ({ ...f, urgencyPercent: { ...f.urgencyPercent, [u.key]: value } }))
+                      setFieldError((fe) => ({ ...fe, urgencyPercent: undefined }))
+                    }}
+                    aria-invalid={!!fieldError.urgencyPercent}
+                    className={`${fieldCls} pr-8`}
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">%</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          {fieldError.urgencyPercent ? (
+            <p className="text-[11px] font-semibold text-rose-600">{fieldError.urgencyPercent}</p>
+          ) : (
+            <p className="text-[11px] text-slate-500">Percentage for each task urgency level (High, Medium, Low). Applies from the moment you save.</p>
+          )}
+        </fieldset>
 
         <div
           className={`md:col-span-2 p-4 rounded-2xl border flex items-start justify-between gap-4 ${

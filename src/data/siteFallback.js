@@ -11,5 +11,6 @@ export const SITE_FALLBACK = {
   jurisdiction: 'Mangaluru, Dakshina Kannada, Karnataka',
   emergencyNumber: '112',
   referralPercent: 10, // REFERRAL_PERCENT in constants.js
+  urgencyPercent: { High: 0, Normal: 0, Low: 0 }, // URGENCY_PERCENT in constants.js
   signupTestMode: false, // Admin → Panel test mode (signup without email code)
 }

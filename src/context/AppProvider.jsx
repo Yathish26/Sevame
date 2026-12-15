@@ -226,10 +226,11 @@ export function AppProvider({ children }) {
     replaceMine('posted', data.task)
   }, [])
 
-  // Removes a cancelled/rejected request from my posted list (admins still keep the record).
+  // Removes a request from my posted list; a live one is also taken off the feed (admins still keep the record).
   const deleteTask = useCallback(async (code) => {
     const data = await api(`/tasks/${encodeURIComponent(code)}/delete`, { method: 'POST' })
     setMyTasks((m) => ({ ...m, posted: m.posted.filter((t) => t.id !== code) }))
+    setJobs((list) => list.filter((j) => j.id !== code))
     return data
   }, [])
 

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { useApp } from '../context/app-context.js'
 import { ModalShell } from './Modals.jsx'
 import PhotoViewer from './PhotoViewer.jsx'
+import ShareButton from './ShareButton.jsx'
 
 const urgencyColors = {
   High: 'bg-gradient-to-r from-rose-50 to-pink-50 text-rose-700 border-rose-200/80',
@@ -79,15 +80,37 @@ function JobDetailModal({ job, urgClass, isMine, onClose, onAccept }) {
             ₹{job.reward} <span className="text-[11px] font-normal text-slate-500">(Max ₹{job.maxBudget})</span>
           </p>
         </div>
-        {isMine ? (
-          <span className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">Your request</span>
-        ) : (
-          <button type="button" onClick={onAccept} className={acceptBtn}>
-            Accept / Apply
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <ShareButton kind="task" item={job} />
+          {job.status && job.status !== 'open' ? (
+            <span className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">No longer open</span>
+          ) : isMine ? (
+            <span className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">Your request</span>
+          ) : (
+            <button type="button" onClick={onAccept} className={acceptBtn}>
+              Accept / Apply
+            </button>
+          )}
+        </div>
       </div>
     </ModalShell>
+  )
+}
+
+// Task details on their own, e.g. opened from a shared link (/browse?task=SM-…).
+export function JobDetail({ job, onClose }) {
+  const { user, openAcceptModal } = useApp()
+  return (
+    <JobDetailModal
+      job={job}
+      urgClass={urgencyColors[job.urgency] || urgencyColors.Normal}
+      isMine={!!user && job.posterUsername === user.username}
+      onClose={onClose}
+      onAccept={() => {
+        onClose()
+        openAcceptModal(job)
+      }}
+    />
   )
 }
 
@@ -160,6 +183,7 @@ function JobCard({ job }) {
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
+            <ShareButton kind="task" item={job} />
             <button type="button" onClick={() => setViewing(true)} className={viewBtn}>
               View
             </button>
