@@ -10,6 +10,9 @@ export const CATEGORIES = [
   { name: 'Reward requests', emoji: '🏆', tint: 'from-emerald-50 to-emerald-100', hint: 'Bounty for sourcing or special help' },
 ]
 
+// "Other" type of service: always shown after the admin-edited list (site.serviceTypes), asks for free text.
+export const SERVICE_TYPE_OTHER = { name: 'Other', icon: '✏️', hint: 'Something else — describe it' }
+
 export const HOME_AREAS = ['All', 'Surathkal', 'Bejai', 'Kadri', 'Kottara', 'Hampankatta']
 
 // Areas shown in the dropdowns, grouped by region (rendered as <optgroup>s).

@@ -76,7 +76,7 @@ function usePagedList(path, key, query) {
     load(1)
   }, [load])
 
-  return { items, setItems, total, hasMore, status, reload: () => load(1), more: () => load(page + 1) }
+  return { items, setItems, total, setTotal, hasMore, status, reload: () => load(1), more: () => load(page + 1) }
 }
 
 function ListFooter({ list }) {
@@ -387,7 +387,7 @@ function DetailRow({ label, children }) {
 }
 
 // Full details of one task; opens from the "View" button (desktop table and phone cards).
-function TaskDetailModal({ task: t, onClose, onTakeDown }) {
+function TaskDetailModal({ task: t, onClose, onTakeDown, onDelete }) {
   return (
     <ModalShell title={t.title} onClose={onClose} size="max-w-lg">
       {(t.photoMediumUrl || t.photoUrl) && (
@@ -439,6 +439,9 @@ function TaskDetailModal({ task: t, onClose, onTakeDown }) {
             Take down
           </button>
         )}
+        <button type="button" onClick={() => onDelete(t)} className="px-4 py-2.5 rounded-xl text-xs font-bold bg-rose-700 text-white hover:bg-rose-800 transition-colors">
+          Delete
+        </button>
         <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
           Close
         </button>
@@ -469,6 +472,21 @@ function TasksTab() {
     }
   }
 
+  // Removes the task from the database for good (any status).
+  const remove = async (t) => {
+    if (!window.confirm(`Delete ${t.id} "${t.title}" permanently?\n\nIt will be removed from the database for everyone. This cannot be undone.`)) return
+    try {
+      const data = await adminApi(`/admin/tasks/${encodeURIComponent(t.id)}`, { method: 'DELETE' })
+      list.setItems((items) => items.filter((x) => x.id !== t.id))
+      list.setTotal((n) => Math.max(0, n - 1))
+      if (viewingId === t.id) setViewingId(null)
+      refreshJobs()
+      showToast(data.message, 'success')
+    } catch (err) {
+      showToast(err.message, 'error')
+    }
+  }
+
   const viewBtn = (t) => (
     <button type="button" onClick={() => setViewingId(t.id)} className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}>
       View
@@ -480,6 +498,11 @@ function TasksTab() {
         Take down
       </button>
     )
+  const deleteBtn = (t) => (
+    <button type="button" onClick={() => remove(t)} className={`${smallBtn} bg-rose-700 text-white hover:bg-rose-800`}>
+      Delete
+    </button>
+  )
 
   return (
     <div className={`${card} p-4 sm:p-6 space-y-4`}>
@@ -521,6 +544,7 @@ function TasksTab() {
             <div className="flex flex-wrap gap-1.5 pt-0.5">
               {viewBtn(t)}
               {takeDownBtn(t)}
+              {deleteBtn(t)}
             </div>
           </div>
         ))}
@@ -569,6 +593,7 @@ function TasksTab() {
                   <div className="flex justify-end gap-1.5">
                     {viewBtn(t)}
                     {takeDownBtn(t)}
+                    {deleteBtn(t)}
                   </div>
                 </td>
               </tr>
@@ -578,7 +603,7 @@ function TasksTab() {
       </div>
       <ListFooter list={list} />
 
-      {viewing && <TaskDetailModal task={viewing} onClose={closeView} onTakeDown={cancel} />}
+      {viewing && <TaskDetailModal task={viewing} onClose={closeView} onTakeDown={cancel} onDelete={remove} />}
     </div>
   )
 }
@@ -1087,8 +1112,31 @@ const PANEL_FIELDS = [
     step: 0.5,
     placeholder: '10',
     hint: 'One-time reward a referrer earns: this % of their referred friend’s first completed task. Applies to tasks completed after saving.',
+    section: 'affiliate', // drawn in the Affiliate fieldset, not the main grid
   },
 ]
+// Affiliate distribution slabs: completed-task range [from, to] → reward (% of GMV).
+const SLAB_COUNT = 3
+const SLAB_FIELDS = ['from', 'to', 'percent']
+const slabsChanged = (a, b) =>
+  Array.from({ length: SLAB_COUNT }).some((_, i) => SLAB_FIELDS.some((k) => panelValue(a?.[i]?.[k]) !== panelValue(b?.[i]?.[k])))
+// Loyalty: every X completed orders → min–max points, valid for N days.
+const LOYALTY_FIELDS = [
+  { key: 'milestoneOrders', label: 'Order Milestone (Every X Orders)', unit: 'orders', min: 1 },
+  { key: 'minPoints', label: 'Min Points', unit: 'points', min: 0 },
+  { key: 'maxPoints', label: 'Max Points', unit: 'points', min: 0 },
+  { key: 'validityDays', label: 'Time Validity', unit: 'Days', min: 1 },
+]
+// Types of service on Post a request ("Other" is always added by the page, never listed here).
+const SERVICE_FIELDS = ['icon', 'name', 'hint', 'taxPercent', 'priceLimit']
+// Row layout shared by the column labels and each service row (sm and up).
+const SERVICE_GRID = 'sm:grid-cols-[4rem_1fr_1.3fr_6.5rem_7.5rem_auto]'
+// Per-box label, shown only on phones (wider screens use the column labels row).
+const svcLabel = 'sm:hidden block mb-1 text-[11px] font-bold text-slate-600'
+const servicesChanged = (a, b) =>
+  (a || []).length !== (b || []).length || (a || []).some((s, i) => SERVICE_FIELDS.some((k) => panelValue(s?.[k]) !== panelValue(b?.[i]?.[k])))
+const loyaltyChanged = (a, b) => LOYALTY_FIELDS.some(({ key }) => panelValue(a?.[key]) !== panelValue(b?.[key]))
+const isWhole = (raw, min) => /^\d+$/.test(raw) && Number(raw) >= min && Number(raw) <= 1000000
 const panelValue = (v) => String(v ?? '').trim()
 
 // Task urgencies as stored ("Normal") and as shown here ("Medium").
@@ -1098,6 +1146,22 @@ const URGENCY_LEVELS = [
   { key: 'Low', label: 'Low', tone: 'bg-slate-50 border-slate-200 text-slate-700' },
 ]
 const urgencyChanged = (a, b) => URGENCY_LEVELS.some(({ key }) => panelValue(a?.[key]) !== panelValue(b?.[key]))
+// Client / candidate % under each urgency level.
+const SPLIT_SIDES = [
+  { key: 'client', label: 'Client' },
+  { key: 'candidate', label: 'Candidate' },
+]
+const splitChanged = (a, b) =>
+  URGENCY_LEVELS.some(({ key }) => SPLIT_SIDES.some(({ key: side }) => panelValue(a?.[key]?.[side]) !== panelValue(b?.[key]?.[side])))
+// Night Mode: only High urgency, with its own % and client / candidate share.
+const NIGHT_PCT_FIELDS = [
+  { key: 'percent', label: 'High' },
+  { key: 'client', label: 'client' },
+  { key: 'candidate', label: 'candidate' },
+]
+const nightChanged = (a, b) =>
+  !!a?.enabled !== !!b?.enabled ||
+  ['startTime', ...NIGHT_PCT_FIELDS.map(({ key }) => key)].some((key) => panelValue(a?.[key]) !== panelValue(b?.[key]))
 
 function PanelTab() {
   const { showToast, setSite } = useApp()
@@ -1143,6 +1207,11 @@ function PanelTab() {
   const dirty =
     PANEL_FIELDS.some(({ key }) => panelValue(form[key]) !== panelValue(saved[key])) ||
     urgencyChanged(form.urgencyPercent, saved.urgencyPercent) ||
+    splitChanged(form.urgencySplit, saved.urgencySplit) ||
+    nightChanged(form.nightMode, saved.nightMode) ||
+    slabsChanged(form.affiliateSlabs, saved.affiliateSlabs) ||
+    loyaltyChanged(form.loyalty, saved.loyalty) ||
+    servicesChanged(form.serviceTypes, saved.serviceTypes) ||
     !!form.signupTestMode !== !!saved.signupTestMode ||
     !!mailPassword.trim() ||
     clearMailPassword ||
@@ -1171,6 +1240,36 @@ function PanelTab() {
     setFieldError((fe) => ({ ...fe, [key]: undefined }))
   }
 
+  const setNight = (key, value) => {
+    setForm((f) => ({ ...f, nightMode: { ...f.nightMode, [key]: value } }))
+    setFieldError((fe) => ({ ...fe, nightMode: undefined }))
+  }
+
+  const setSlab = (i, key, value) => {
+    setForm((f) => {
+      const slabs = Array.from({ length: SLAB_COUNT }, (_, j) => ({ ...(f.affiliateSlabs?.[j] || {}) }))
+      slabs[i][key] = value
+      return { ...f, affiliateSlabs: slabs }
+    })
+    setFieldError((fe) => ({ ...fe, affiliateSlabs: undefined }))
+  }
+  const setServices = (fn) => {
+    setForm((f) => ({ ...f, serviceTypes: fn([...(f.serviceTypes || [])]) }))
+    setFieldError((fe) => ({ ...fe, serviceTypes: undefined }))
+  }
+  const setService = (i, key, value) => setServices((list) => list.map((s, j) => (j === i ? { ...s, [key]: value } : s)))
+  const moveService = (i, dir) =>
+    setServices((list) => {
+      const j = i + dir
+      if (j < 0 || j >= list.length) return list
+      ;[list[i], list[j]] = [list[j], list[i]]
+      return list
+    })
+  const setLoyalty = (key, value) => {
+    setForm((f) => ({ ...f, loyalty: { ...f.loyalty, [key]: value } }))
+    setFieldError((fe) => ({ ...fe, loyalty: undefined }))
+  }
+
   const save = async (e) => {
     e.preventDefault()
     const missing = PANEL_FIELDS.find(({ key }) => !panelValue(form[key]))
@@ -1192,11 +1291,117 @@ function PanelTab() {
       setFieldError({ urgencyPercent: `${badUrgency.label}: enter a number from 0 to 100.` })
       return
     }
+    for (const u of URGENCY_LEVELS) {
+      const badSide = SPLIT_SIDES.find(({ key: side }) => {
+        const raw = panelValue(form.urgencySplit?.[u.key]?.[side])
+        const n = Number(raw)
+        return !raw || !Number.isFinite(n) || n < 0 || n > 100
+      })
+      if (badSide) {
+        setFieldError({ urgencyPercent: `${u.label} ${badSide.label.toLowerCase()}: enter a number from 0 to 100.` })
+        return
+      }
+    }
+    const badNight = NIGHT_PCT_FIELDS.find(({ key }) => {
+      const raw = panelValue(form.nightMode?.[key])
+      const n = Number(raw)
+      return !raw || !Number.isFinite(n) || n < 0 || n > 100
+    })
+    if (badNight) {
+      setFieldError({ nightMode: `Night Mode ${badNight.label}: enter a number from 0 to 100.` })
+      return
+    }
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(panelValue(form.nightMode?.startTime))) {
+      setFieldError({ nightMode: 'Night Mode: pick a start time.' })
+      return
+    }
+    for (let i = 0; i < SLAB_COUNT; i++) {
+      const s = form.affiliateSlabs?.[i] || {}
+      const from = panelValue(s.from)
+      const to = panelValue(s.to)
+      const pctRaw = panelValue(s.percent)
+      const pctNum = Number(pctRaw)
+      if (!isWhole(from, 0) || !isWhole(to, 0)) {
+        setFieldError({ affiliateSlabs: `Slab ${i + 1}: From and To must be whole numbers.` })
+        return
+      }
+      if (Number(to) < Number(from)) {
+        setFieldError({ affiliateSlabs: `Slab ${i + 1}: To must be at least From.` })
+        return
+      }
+      if (!pctRaw || !Number.isFinite(pctNum) || pctNum < 0 || pctNum > 100) {
+        setFieldError({ affiliateSlabs: `Slab ${i + 1}: reward must be a number from 0 to 100.` })
+        return
+      }
+    }
+    const badLoyalty = LOYALTY_FIELDS.find(({ key, min }) => !isWhole(panelValue(form.loyalty?.[key]), min))
+    if (badLoyalty) {
+      setFieldError({ loyalty: `${badLoyalty.label}: enter a whole number${badLoyalty.min ? ` of at least ${badLoyalty.min}` : ''}.` })
+      return
+    }
+    if (Number(form.loyalty.maxPoints) < Number(form.loyalty.minPoints)) {
+      setFieldError({ loyalty: 'Max Points must be at least Min Points.' })
+      return
+    }
+    const services = form.serviceTypes || []
+    if (!services.length) {
+      setFieldError({ serviceTypes: 'Add at least one type of service.' })
+      return
+    }
+    const seenServices = new Set()
+    for (let i = 0; i < services.length; i++) {
+      const name = panelValue(services[i].name)
+      if (!name) {
+        setFieldError({ serviceTypes: `Service ${i + 1}: enter a name.` })
+        return
+      }
+      if (name.toLowerCase() === 'other') {
+        setFieldError({ serviceTypes: '"Other" is always added automatically — remove it from the list.' })
+        return
+      }
+      if (seenServices.has(name.toLowerCase())) {
+        setFieldError({ serviceTypes: `"${name}" is listed twice.` })
+        return
+      }
+      seenServices.add(name.toLowerCase())
+      const taxRaw = panelValue(services[i].taxPercent)
+      const tax = Number(taxRaw)
+      if (!taxRaw || !Number.isFinite(tax) || tax < 0 || tax > 100) {
+        setFieldError({ serviceTypes: `${name}: tax must be a number from 0 to 100.` })
+        return
+      }
+      if (!isWhole(panelValue(services[i].priceLimit), 0)) {
+        setFieldError({ serviceTypes: `${name}: price limit must be a whole number of rupees (0 = no limit).` })
+        return
+      }
+    }
     setBusy(true)
     setFieldError({})
     try {
       const body = Object.fromEntries(PANEL_FIELDS.map(({ key, type }) => [key, type === 'number' ? Number(form[key]) : form[key]]))
       body.urgencyPercent = Object.fromEntries(URGENCY_LEVELS.map(({ key }) => [key, Number(form.urgencyPercent[key])]))
+      body.urgencySplit = Object.fromEntries(
+        URGENCY_LEVELS.map(({ key }) => [
+          key,
+          Object.fromEntries(SPLIT_SIDES.map(({ key: side }) => [side, Number(form.urgencySplit[key][side])])),
+        ]),
+      )
+      body.nightMode = {
+        enabled: !!form.nightMode.enabled,
+        startTime: form.nightMode.startTime,
+        ...Object.fromEntries(NIGHT_PCT_FIELDS.map(({ key }) => [key, Number(form.nightMode[key])])),
+      }
+      body.affiliateSlabs = Array.from({ length: SLAB_COUNT }, (_, i) =>
+        Object.fromEntries(SLAB_FIELDS.map((k) => [k, Number(form.affiliateSlabs[i][k])])),
+      )
+      body.serviceTypes = services.map((s) => ({
+        icon: panelValue(s.icon),
+        name: panelValue(s.name),
+        hint: panelValue(s.hint),
+        taxPercent: Number(s.taxPercent),
+        priceLimit: Number(s.priceLimit),
+      }))
+      body.loyalty = Object.fromEntries(LOYALTY_FIELDS.map(({ key }) => [key, Number(form.loyalty[key])]))
       body.signupTestMode = !!form.signupTestMode
       if (mailPassword.trim()) body.mailAppPassword = mailPassword
       else if (clearMailPassword) body.clearMailAppPassword = true
@@ -1233,7 +1438,7 @@ function PanelTab() {
       </div>
 
       <div className="grid md:grid-cols-2 gap-4">
-        {PANEL_FIELDS.map((f) => (
+        {PANEL_FIELDS.filter((f) => !f.section).map((f) => (
           <div key={f.key} className={f.key === 'jurisdiction' ? 'md:col-span-2' : ''}>
             <label htmlFor={`panel-${f.key}`} className="block text-xs font-bold text-slate-700 mb-1">
               {f.label}
@@ -1287,14 +1492,478 @@ function PanelTab() {
                   />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">%</span>
                 </div>
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  {SPLIT_SIDES.map((s) => (
+                    <div key={s.key}>
+                      <label htmlFor={`panel-split-${u.key}-${s.key}`} className="block mb-1 text-[11px] font-semibold text-slate-500">
+                        {s.label}
+                      </label>
+                      <div className="relative">
+                        <input
+                          id={`panel-split-${u.key}-${s.key}`}
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          max={100}
+                          step={0.5}
+                          placeholder="0"
+                          value={form.urgencySplit?.[u.key]?.[s.key] ?? ''}
+                          onChange={(e) => {
+                            const value = e.target.value
+                            setForm((f) => ({
+                              ...f,
+                              urgencySplit: { ...f.urgencySplit, [u.key]: { ...f.urgencySplit?.[u.key], [s.key]: value } },
+                            }))
+                            setFieldError((fe) => ({ ...fe, urgencyPercent: undefined }))
+                          }}
+                          aria-invalid={!!fieldError.urgencyPercent}
+                          aria-label={`${u.label} urgency ${s.label.toLowerCase()} percentage`}
+                          className={`${fieldCls} pr-8`}
+                        />
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">%</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
           {fieldError.urgencyPercent ? (
             <p className="text-[11px] font-semibold text-rose-600">{fieldError.urgencyPercent}</p>
           ) : (
-            <p className="text-[11px] text-slate-500">Percentage for each task urgency level (High, Medium, Low). Applies from the moment you save.</p>
+            <p className="text-[11px] text-slate-500">
+              Percentage for each task urgency level (High, Medium, Low), with its client and candidate share below. Applies from the moment you save.
+            </p>
           )}
+
+          <div className="pt-4 mt-1 border-t border-slate-200 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-extrabold text-slate-800">
+                  Night Mode{' '}
+                  {form.nightMode?.enabled && (
+                    <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-white align-middle">ON</span>
+                  )}
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">When Night Mode is on, only High urgency is available.</p>
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!!form.nightMode?.enabled}
+                  aria-label="Night Mode"
+                  onClick={() => setNight('enabled', !form.nightMode?.enabled)}
+                  className={`relative shrink-0 w-12 h-7 rounded-full transition-colors ${form.nightMode?.enabled ? 'bg-amber-500' : 'bg-slate-300'}`}
+                >
+                  <span
+                    className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${form.nightMode?.enabled ? 'translate-x-5' : ''}`}
+                  />
+                </button>
+                <input
+                  type="time"
+                  aria-label="Night Mode start time"
+                  value={form.nightMode?.startTime ?? ''}
+                  onChange={(e) => setNight('startTime', e.target.value)}
+                  aria-invalid={!!fieldError.nightMode}
+                  className={`${fieldCls} w-36`}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label htmlFor="panel-night-percent" className={`inline-block mb-1 px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${URGENCY_LEVELS[0].tone}`}>
+                  High
+                </label>
+                <div className="relative">
+                  <input
+                    id="panel-night-percent"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    placeholder="0"
+                    value={form.nightMode?.percent ?? ''}
+                    onChange={(e) => setNight('percent', e.target.value)}
+                    aria-invalid={!!fieldError.nightMode}
+                    className={`${fieldCls} pr-8`}
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">%</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  {SPLIT_SIDES.map((s) => (
+                    <div key={s.key}>
+                      <label htmlFor={`panel-night-${s.key}`} className="block mb-1 text-[11px] font-semibold text-slate-500">
+                        {s.label}
+                      </label>
+                      <div className="relative">
+                        <input
+                          id={`panel-night-${s.key}`}
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          max={100}
+                          step={0.5}
+                          placeholder="0"
+                          value={form.nightMode?.[s.key] ?? ''}
+                          onChange={(e) => setNight(s.key, e.target.value)}
+                          aria-invalid={!!fieldError.nightMode}
+                          aria-label={`Night Mode ${s.label.toLowerCase()} percentage`}
+                          className={`${fieldCls} pr-8`}
+                        />
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">%</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+            {fieldError.nightMode ? (
+              <p className="text-[11px] font-semibold text-rose-600">{fieldError.nightMode}</p>
+            ) : (
+              <p className="text-[11px] text-slate-500">Medium &amp; Low unavailable during Night Mode.</p>
+            )}
+          </div>
+        </fieldset>
+
+        <fieldset className="md:col-span-2 p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
+          <legend className="px-1 text-xs font-bold text-slate-700">⚙ Affiliate Options &amp; Settings</legend>
+          <div>
+            <p className="text-sm font-extrabold text-slate-800">Affiliate Reward</p>
+            <label htmlFor="panel-referralPercent" className="block text-xs font-bold text-slate-700 mt-2 mb-1">
+              One-time reward a referrer earns (% of referred task)
+            </label>
+            <div className="relative sm:w-1/2">
+              <input
+                id="panel-referralPercent"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={100}
+                step={0.5}
+                placeholder="10"
+                value={form.referralPercent ?? ''}
+                onChange={set('referralPercent')}
+                aria-invalid={!!fieldError.referralPercent}
+                className={`${fieldCls} pr-8`}
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">%</span>
+            </div>
+            {fieldError.referralPercent ? (
+              <p className="text-[11px] font-semibold text-rose-600 mt-1">{fieldError.referralPercent}</p>
+            ) : (
+              <p className="text-[11px] text-slate-500 mt-1">One-time reward a referrer earns: this % of their referred friend&apos;s first completed task.</p>
+            )}
+          </div>
+
+          <div className="pt-4 mt-1 border-t border-slate-200 space-y-3">
+            <div>
+              <p className="text-sm font-extrabold text-slate-800">Distribution Slabs</p>
+              <p className="text-[11px] text-slate-600 mt-0.5">Define tier slabs based on completed tasks and reward percentage (% of GMV).</p>
+            </div>
+            {Array.from({ length: SLAB_COUNT }, (_, i) => {
+              const slab = form.affiliateSlabs?.[i] || {}
+              return (
+                <div key={i} className="grid grid-cols-[auto_1fr_1fr_1fr] items-end gap-3">
+                  <span
+                    className={`mb-2.5 px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${
+                      i === 0 ? 'bg-sky-50 border-sky-200 text-sky-800' : 'bg-slate-50 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    Slab {i + 1}
+                  </span>
+                  <div>
+                    <label htmlFor={`panel-slab-${i}-from`} className="block mb-1 text-[11px] font-semibold text-slate-600">
+                      From
+                    </label>
+                    <input
+                      id={`panel-slab-${i}-from`}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      step={1}
+                      value={slab.from ?? ''}
+                      onChange={(e) => setSlab(i, 'from', e.target.value)}
+                      aria-invalid={!!fieldError.affiliateSlabs}
+                      className={fieldCls}
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between gap-2 mb-1">
+                      <label htmlFor={`panel-slab-${i}-to`} className="text-[11px] font-semibold text-slate-600">
+                        To
+                      </label>
+                      {panelValue(slab.from) && panelValue(slab.to) && (
+                        <span className="text-[11px] text-slate-500">
+                          Tasks: {slab.from} to {slab.to}
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      id={`panel-slab-${i}-to`}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      step={1}
+                      value={slab.to ?? ''}
+                      onChange={(e) => setSlab(i, 'to', e.target.value)}
+                      aria-invalid={!!fieldError.affiliateSlabs}
+                      className={fieldCls}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`panel-slab-${i}-percent`} className="block mb-1 text-[11px] font-semibold text-slate-600">
+                      Reward (% of GMV)
+                    </label>
+                    <div className="relative">
+                      <input
+                        id={`panel-slab-${i}-percent`}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        value={slab.percent ?? ''}
+                        onChange={(e) => setSlab(i, 'percent', e.target.value)}
+                        aria-invalid={!!fieldError.affiliateSlabs}
+                        className={`${fieldCls} pr-8`}
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">%</span>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+            {fieldError.affiliateSlabs ? (
+              <p className="text-[11px] font-semibold text-rose-600">{fieldError.affiliateSlabs}</p>
+            ) : (
+              <p className="text-[11px] text-slate-500">Percentage for each tier slab (Slab 1, Slab 2, Slab 3). Applies from the moment you save.</p>
+            )}
+          </div>
+        </fieldset>
+
+        <fieldset className="md:col-span-2 p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
+          <legend className="px-1 text-xs font-bold text-slate-700">⚙ Types of Service</legend>
+          <p className="text-[11px] text-slate-600">
+            Options in the &ldquo;Type of Service&rdquo; dropdown on Post a request, each with its tax slab (%) and price limit (₹).
+            &ldquo;Other&rdquo; (with a text box) is always shown last automatically.
+          </p>
+          <div className="space-y-3 sm:space-y-2">
+            {/* Column labels (on phones each box has its own label instead) */}
+            <div className={`hidden sm:grid ${SERVICE_GRID} gap-2 px-1 text-[11px] font-bold text-slate-600`}>
+              <span>Icon</span>
+              <span>Service name</span>
+              <span>Examples (optional)</span>
+              <span>Tax slab (%)</span>
+              <span>Price limit (₹)</span>
+              <span className="text-right">Order / remove</span>
+            </div>
+            {(form.serviceTypes || []).map((s, i, list) => (
+              <div
+                key={i}
+                className={`grid grid-cols-[4rem_1fr] ${SERVICE_GRID} gap-2 items-end sm:items-center p-3 sm:p-0 rounded-xl sm:rounded-none border sm:border-0 border-slate-200 bg-white sm:bg-transparent`}
+              >
+                <div>
+                  <label htmlFor={`svc-${i}-icon`} className={svcLabel}>
+                    Icon
+                  </label>
+                  <input
+                    id={`svc-${i}-icon`}
+                    type="text"
+                    maxLength={16}
+                    placeholder="🔧"
+                    value={s.icon ?? ''}
+                    onChange={(e) => setService(i, 'icon', e.target.value)}
+                    className={`${fieldCls} text-center`}
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`svc-${i}-name`} className={svcLabel}>
+                    Service name
+                  </label>
+                  <input
+                    id={`svc-${i}-name`}
+                    type="text"
+                    maxLength={80}
+                    placeholder="e.g. Home Services & Care"
+                    value={s.name ?? ''}
+                    onChange={(e) => setService(i, 'name', e.target.value)}
+                    aria-invalid={!!fieldError.serviceTypes}
+                    className={fieldCls}
+                  />
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <label htmlFor={`svc-${i}-hint`} className={svcLabel}>
+                    Examples (optional)
+                  </label>
+                  <input
+                    id={`svc-${i}-hint`}
+                    type="text"
+                    maxLength={120}
+                    placeholder="e.g. Cleaning, Cooking"
+                    value={s.hint ?? ''}
+                    onChange={(e) => setService(i, 'hint', e.target.value)}
+                    className={fieldCls}
+                  />
+                </div>
+                <div className="col-span-1">
+                  <label htmlFor={`svc-${i}-tax`} className={svcLabel}>
+                    Tax slab (%)
+                  </label>
+                  <div className="relative">
+                    <input
+                      id={`svc-${i}-tax`}
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      max={100}
+                      step={0.5}
+                      placeholder="0"
+                      value={s.taxPercent ?? ''}
+                      onChange={(e) => setService(i, 'taxPercent', e.target.value)}
+                      aria-invalid={!!fieldError.serviceTypes}
+                      className={`${fieldCls} pr-8`}
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">%</span>
+                  </div>
+                </div>
+                <div className="col-span-1">
+                  <label htmlFor={`svc-${i}-limit`} className={svcLabel}>
+                    Price limit (₹)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">₹</span>
+                    <input
+                      id={`svc-${i}-limit`}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      step={1}
+                      placeholder="0"
+                      title="0 = no limit"
+                      value={s.priceLimit ?? ''}
+                      onChange={(e) => setService(i, 'priceLimit', e.target.value)}
+                      aria-invalid={!!fieldError.serviceTypes}
+                      className={`${fieldCls} pl-7`}
+                    />
+                  </div>
+                </div>
+                <div className="col-span-2 sm:col-span-1 flex gap-1 justify-end">
+                  <button
+                    type="button"
+                    disabled={i === 0}
+                    onClick={() => moveService(i, -1)}
+                    aria-label={`Move service ${i + 1} up`}
+                    className="px-2.5 py-2 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    disabled={i === list.length - 1}
+                    onClick={() => moveService(i, 1)}
+                    aria-label={`Move service ${i + 1} down`}
+                    className="px-2.5 py-2 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setServices((l) => l.filter((_, j) => j !== i))}
+                    aria-label={`Remove service ${i + 1}`}
+                    className="px-2.5 py-2 rounded-lg text-xs font-bold bg-white border border-slate-200 text-rose-700 hover:bg-rose-50"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setServices((l) => [...l, { icon: '', name: '', hint: '', taxPercent: 0, priceLimit: 0 }])}
+            className="px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+          >
+            + Add type of service
+          </button>
+          {fieldError.serviceTypes ? (
+            <p className="text-[11px] font-semibold text-rose-600">{fieldError.serviceTypes}</p>
+          ) : (
+            <p className="text-[11px] text-slate-500">
+              Price limit 0 = no limit. Applies from the moment you save. Removing or renaming a type doesn&apos;t change tasks already posted
+              with it.
+            </p>
+          )}
+        </fieldset>
+
+        <fieldset className="md:col-span-2 p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
+          <legend className="px-1 text-xs font-bold text-slate-700">⚙ Loyalty Options &amp; Settings</legend>
+          {(() => {
+            const loyaltyInput = ({ key, unit, min }) => (
+              <div className="relative">
+                <input
+                  id={`panel-loyalty-${key}`}
+                  type="number"
+                  inputMode="numeric"
+                  min={min}
+                  step={1}
+                  value={form.loyalty?.[key] ?? ''}
+                  onChange={(e) => setLoyalty(key, e.target.value)}
+                  aria-invalid={!!fieldError.loyalty}
+                  className={`${fieldCls} pr-16`}
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">{unit}</span>
+              </div>
+            )
+            const [milestone, minPts, maxPts, validity] = LOYALTY_FIELDS
+            const l = form.loyalty || {}
+            return (
+              <>
+                <div>
+                  <p className="text-sm font-extrabold text-slate-800">Order Milestone</p>
+                  <label htmlFor="panel-loyalty-milestoneOrders" className="block text-xs font-bold text-slate-700 mt-2 mb-1">
+                    {milestone.label}
+                  </label>
+                  <div className="sm:w-1/2">{loyaltyInput(milestone)}</div>
+                  <p className="text-[11px] text-slate-500 mt-1">Frequency of completed orders required to trigger loyalty rewards.</p>
+                </div>
+                <div className="pt-4 mt-1 border-t border-slate-200 space-y-3">
+                  <div>
+                    <p className="text-sm font-extrabold text-slate-800">Points Generated</p>
+                    <p className="text-[11px] text-slate-600 mt-0.5">Specify the reward range of loyalty points generated upon milestone completion.</p>
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    {[minPts, maxPts].map((f) => (
+                      <div key={f.key}>
+                        <label htmlFor={`panel-loyalty-${f.key}`} className="block text-xs font-bold text-slate-700 mb-1">
+                          {f.label}
+                        </label>
+                        {loyaltyInput(f)}
+                      </div>
+                    ))}
+                  </div>
+                  <div>
+                    <label htmlFor="panel-loyalty-validityDays" className="block text-xs font-bold text-slate-700 mb-1">
+                      {validity.label}
+                    </label>
+                    <div className="sm:w-1/2">{loyaltyInput(validity)}</div>
+                    <p className="text-[11px] text-slate-500 mt-1">Validity period for earned loyalty points before expiration.</p>
+                  </div>
+                </div>
+                <div className="pt-3 border-t border-slate-200">
+                  {fieldError.loyalty ? (
+                    <p className="text-[11px] font-semibold text-rose-600">{fieldError.loyalty}</p>
+                  ) : (
+                    <p className="text-[11px] text-slate-500">
+                      Users earn {l.minPoints ?? '–'}–{l.maxPoints ?? '–'} loyalty points upon completing every {l.milestoneOrders ?? '–'} orders, valid for{' '}
+                      {l.validityDays ?? '–'} days. Applies from the moment you save.
+                    </p>
+                  )}
+                </div>
+              </>
+            )
+          })()}
         </fieldset>
 
         <div

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useApp } from '../context/app-context.js'
 import { api } from '../lib/api.js'
+import { loadRazorpay } from '../lib/razorpay.js'
 import { ModalShell } from './Modals.jsx'
 import PhotoViewer from './PhotoViewer.jsx'
 import ShareButton from './ShareButton.jsx'
@@ -28,29 +29,107 @@ const waNumber = (phone) => {
   return digits.length === 10 ? `91${digits}` : digits
 }
 
-// Shows the seller's phone to signed-in users, fetched only when asked for.
+// ₹ to see a seller's number, once per listing. Keep in sync with CONTACT_FEE in habackend/sevamein/data/constants.js.
+const CONTACT_FEE = 50
+
+// Shows the seller's phone to signed-in users after a one-time ₹50 Razorpay payment for that listing.
 function ContactSeller({ listing }) {
-  const { requireLogin, showToast } = useApp()
+  const { user, requireLogin, showToast } = useApp()
   const [phone, setPhone] = useState(listing.contactPhone || '')
   const [busy, setBusy] = useState(false)
+  const [paying, setPaying] = useState(false) // payment step open
+  const fee = CONTACT_FEE
+  const contactPath = `/listings/${encodeURIComponent(listing.id)}/contact`
 
+  // Already paid for this listing? Then the number comes straight back; otherwise open the payment step.
   const reveal = async () => {
     if (!requireLogin('Sign in to see the seller’s contact number.')) return
     setBusy(true)
     try {
-      const data = await api(`/listings/${encodeURIComponent(listing.id)}/contact`)
+      const data = await api(contactPath)
       setPhone(data.phone)
     } catch (err) {
-      showToast(err.message, 'error')
+      if (err.status === 402) setPaying(true)
+      else showToast(err.message, 'error')
     } finally {
       setBusy(false)
     }
   }
 
+  const unlocked = (data) => {
+    setPhone(data.phone)
+    setPaying(false)
+    if (data.message) showToast(data.message, 'success')
+  }
+
+  // 1. server creates a Razorpay order  2. Razorpay Checkout takes the payment  3. server verifies it and returns the phone.
+  const pay = async () => {
+    setBusy(true)
+    try {
+      const [Razorpay, order] = await Promise.all([loadRazorpay(), api(`${contactPath}/order`, { method: 'POST' })])
+      if (order.phone) {
+        unlocked(order) // already paid (or an earlier payment was found)
+        setBusy(false)
+        return
+      }
+      const checkout = new Razorpay({
+        key: order.keyId,
+        order_id: order.orderId,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'Seva Mein',
+        description: `Seller contact · ${listing.id}`,
+        prefill: { name: user?.name || '', email: user?.email || '', contact: user?.phone || '' },
+        notes: { listing: listing.id },
+        theme: { color: '#0F5257' },
+        handler: async (response) => {
+          try {
+            unlocked(await api(`${contactPath}/verify`, { method: 'POST', body: response }))
+          } catch (err) {
+            showToast(err.message, 'error')
+          } finally {
+            setBusy(false)
+          }
+        },
+        modal: { ondismiss: () => setBusy(false) },
+      })
+      checkout.on('payment.failed', (resp) => {
+        showToast(resp?.error?.description || 'Payment failed. Please try again.', 'error')
+      })
+      checkout.open()
+    } catch (err) {
+      showToast(err.message, 'error')
+      setBusy(false)
+    }
+  }
+
+  if (!phone && paying) {
+    return (
+      <div className="w-full p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-sm font-extrabold text-slate-900">Unlock seller&apos;s contact</p>
+            <p className="text-[11px] text-slate-600">One-time fee for this listing. After paying, the number stays visible to you.</p>
+          </div>
+          <p className="text-xl font-extrabold text-[#0F5257] shrink-0">₹{fee}</p>
+        </div>
+        <p className="text-[11px] text-slate-500">🔒 Secure payment by Razorpay — UPI, cards, net banking and wallets.</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={() => setPaying(false)} disabled={busy} className={viewBtn}>
+            Cancel
+          </button>
+          <button type="button" onClick={pay} disabled={busy} className={primaryBtn}>
+            {busy ? 'Opening payment…' : `Pay ₹${fee}`}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   if (!phone) {
     return (
       <button type="button" onClick={reveal} disabled={busy} className={primaryBtn}>
-        {busy ? 'Loading…' : '📞 Show contact'}
+        {busy ? 'Loading…' : `📞 Show contact · ₹${CONTACT_FEE}`}
       </button>
     )
   }

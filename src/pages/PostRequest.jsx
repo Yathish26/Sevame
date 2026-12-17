@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import SellForm from '../components/SellForm.jsx'
 import { useApp } from '../context/app-context.js'
-import { CATEGORIES, AREA_GROUPS } from '../data/demo.js'
+import { CATEGORIES, AREA_GROUPS, SERVICE_TYPE_OTHER } from '../data/demo.js'
 import { compressPhoto, PHOTO_MAX_INPUT_BYTES } from '../lib/photos.js'
 
 // "YYYY-MM-DDTHH:mm" in local time, the format a datetime-local input uses.
@@ -34,6 +34,8 @@ const formatDeadline = (value) =>
 const makeInitial = () => ({
   category: 'Quick jobs',
   title: '',
+  serviceType: '',
+  serviceTypeOther: '', // used when serviceType is "Other"
   description: '',
   photo: '', // compressed JPEG data URL, sent with the task and uploaded by the backend
   photoName: '',
@@ -51,6 +53,93 @@ const primaryBtn =
 const backBtn = 'py-3 rounded-full text-sm font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors'
 const labelCls = 'block text-xs font-bold text-slate-700 mb-1'
 const fieldCls = 'field px-4 py-3 rounded-2xl'
+
+// Dropdown of service types, each with an icon and examples.
+// The list comes from Admin → Panel (site.serviceTypes); "Other" is always last.
+function ServiceTypePicker({ value, onChange }) {
+  const { site } = useApp()
+  const [open, setOpen] = useState(false)
+  const boxRef = useRef(null)
+  const options = [...(site.serviceTypes || []), SERVICE_TYPE_OTHER]
+  const current = options.find((s) => s.name === value)
+
+  useEffect(() => {
+    if (!open) return undefined
+    const close = (e) => {
+      if (!boxRef.current?.contains(e.target)) setOpen(false)
+    }
+    const onKey = (e) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <div ref={boxRef} className="relative">
+      <button
+        id="wizService"
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`${fieldCls} w-full flex items-center gap-3 text-left`}
+      >
+        {current ? (
+          <>
+            <span className="text-xl shrink-0" aria-hidden="true">
+              {current.icon}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-slate-900">{current.name}</span>
+              {current.hint && <span className="block text-xs text-slate-500 truncate">({current.hint})</span>}
+            </span>
+          </>
+        ) : (
+          <span className="flex-1 text-sm text-slate-400">Select the type of service</span>
+        )}
+        <span className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true">
+          ▾
+        </span>
+      </button>
+      {open && (
+        <ul
+          role="listbox"
+          aria-labelledby="wizService"
+          className="absolute z-30 mt-2 w-full max-h-96 overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl divide-y divide-slate-100"
+        >
+          {options.map((s) => {
+            const selected = s.name === value
+            return (
+              <li key={s.name} role="option" aria-selected={selected}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(s.name)
+                    setOpen(false)
+                  }}
+                  className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors ${
+                    selected ? 'bg-teal-50' : 'hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="text-xl shrink-0 w-7 text-center" aria-hidden="true">
+                    {s.icon}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold text-slate-900">{s.name}</span>
+                    {s.hint && <span className="block text-xs text-slate-500">({s.hint})</span>}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
 
 function PostRequest() {
   const { postTask, showToast, requireLogin } = useApp()
@@ -96,6 +185,14 @@ function PostRequest() {
       showToast('Please enter both a Task Title and Description before continuing.', 'warn')
       return
     }
+    if (next === 3 && !form.serviceType) {
+      showToast('Please select the Type of Service before continuing.', 'warn')
+      return
+    }
+    if (next === 3 && form.serviceType === 'Other' && !form.serviceTypeOther.trim()) {
+      showToast('Please describe the type of service you need.', 'warn')
+      return
+    }
     if (next === 4 && !form.deadline) {
       showToast('Please pick a deadline date and time.', 'warn')
       return
@@ -122,6 +219,8 @@ function PostRequest() {
         title: form.title.trim(),
         description: form.description.trim(),
         category: form.category,
+        serviceType: form.serviceType,
+        serviceTypeOther: form.serviceType === 'Other' ? form.serviceTypeOther.trim() : undefined,
         area: form.area,
         coverageKm: Number(form.radius) || 5,
         reward,
@@ -243,6 +342,23 @@ function PostRequest() {
                 placeholder="e.g., Collect bound lab manual from Surathkal print shop"
                 className={fieldCls}
               />
+            </div>
+            <div>
+              <label htmlFor="wizService" className={labelCls}>
+                Type of Service *
+              </label>
+              <ServiceTypePicker value={form.serviceType} onChange={(v) => update('serviceType', v)} />
+              {form.serviceType === 'Other' && (
+                <input
+                  type="text"
+                  maxLength={80}
+                  aria-label="Describe the type of service"
+                  value={form.serviceTypeOther}
+                  onChange={(e) => update('serviceTypeOther', e.target.value)}
+                  placeholder="Describe the type of service you need"
+                  className={`${fieldCls} mt-2`}
+                />
+              )}
             </div>
             <div>
               <label htmlFor="wizDesc" className={labelCls}>
