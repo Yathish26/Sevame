@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { useApp } from '../context/app-context.js'
+import { api } from '../lib/api.js'
+import { NON_RESPONSE_HOST_HOURS } from '../data/gig.js'
 import ShareButton from './ShareButton.jsx'
 
 const STATUS = {
   pending: { label: 'Awaiting approval', cls: 'from-violet-100 to-purple-100 text-violet-800' },
   rejected: { label: 'Not approved', cls: 'from-rose-100 to-pink-100 text-rose-800' },
   open: { label: 'Live', cls: 'from-sky-100 to-blue-100 text-sky-800' },
+  hidden: { label: 'Temporarily hidden', cls: 'from-amber-100 to-yellow-100 text-amber-900' },
+  suspended: { label: 'Suspended', cls: 'from-rose-100 to-pink-100 text-rose-800' },
   accepted: { label: 'In progress', cls: 'from-amber-100 to-orange-100 text-amber-900' },
   completed: { label: 'Completed', cls: 'from-emerald-100 to-teal-100 text-emerald-800' },
   cancelled: { label: 'Cancelled', cls: 'from-slate-100 to-slate-200 text-slate-600' },
@@ -21,6 +25,90 @@ function Stars({ rating }) {
       <span className="text-slate-300">{'★'.repeat(5 - rating)}</span>
       <span className="ml-1 font-bold text-slate-700">({rating}/5)</span>
     </span>
+  )
+}
+
+const fmtTime = (d) => (d ? new Date(d).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '')
+
+// Poster's view of contact unlocks: progress through the 2 + 2 + 1 batches, reactivation,
+// and "Host Not Responding" complaints to answer within 12 hours.
+function PosterUnlocks({ task, busy, run }) {
+  const { refreshMine, refreshJobs } = useApp()
+  const u = task.unlock
+  if (!u || !task.contactPhone) return null
+  const awaiting = (task.complaints || []).filter((c) => c.status === 'awaiting_host')
+  const others = (task.complaints || []).filter((c) => c.status !== 'awaiting_host')
+
+  const reactivate = () =>
+    run(async () => {
+      const data = await api(`/tasks/${encodeURIComponent(task.id)}/reactivate`, { method: 'POST' })
+      await Promise.all([refreshMine(), refreshJobs()])
+      return data
+    })
+
+  const respond = (c) =>
+    run(async () => {
+      const note = window.prompt(`Confirm you're available for @${c.workerUsername.replace('@', '')}. Optional note (e.g. "Called back at 5pm"):`, '')
+      if (note === null) return { message: 'Not sent.' }
+      const data = await api(`/tasks/${encodeURIComponent(task.id)}/complaints/${c.id}/respond`, { method: 'POST', body: { note } })
+      await refreshMine()
+      return data
+    })
+
+  return (
+    <div className="space-y-2">
+      <p className="text-slate-600">
+        📞 Your number: <strong>{task.contactPhone}</strong> · {u.unlockCount}/{u.lifetimeMax} workers unlocked it (₹{u.fee} each)
+      </p>
+
+      {task.status === 'hidden' && (
+        <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 space-y-2">
+          {u.canReactivate ? (
+            <>
+              <p>
+                <strong>Temporarily hidden:</strong> {u.unlockCount} workers have your number. Please reply to them. If none suits you, reactivate to let{' '}
+                {u.nextBatchSize} more unlock it.
+              </p>
+              <button type="button" onClick={reactivate} disabled={busy} className={`${btn} bg-[#0F5257] text-white hover:bg-teal-900`}>
+                Reactivate ({u.nextBatchSize} more)
+              </button>
+            </>
+          ) : (
+            <p>
+              <strong>Contact limit reached:</strong> {u.lifetimeMax} workers unlocked this request. Reply to them, or post a new request to reach more workers.
+            </p>
+          )}
+        </div>
+      )}
+
+      {task.status === 'suspended' && (
+        <p className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900">
+          Suspended: workers reported this request for collecting contacts without hiring. Raise a support ticket to appeal.
+        </p>
+      )}
+
+      {awaiting.map((c) => (
+        <div key={c.id} className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 space-y-1.5">
+          <p>
+            <strong>
+              {c.workerName} {c.workerUsername}
+            </strong>{' '}
+            says you&apos;re not responding{c.note ? `: "${c.note}"` : '.'}
+          </p>
+          <p className="text-rose-800">
+            Contact them, then confirm by <strong>{fmtTime(c.hostDeadline)}</strong> ({NON_RESPONSE_HOST_HOURS} h). Otherwise the complaint is verified and they get credit.
+          </p>
+          <button type="button" onClick={() => respond(c)} disabled={busy} className={`${btn} bg-white border border-rose-300 text-rose-800 hover:bg-rose-100`}>
+            I&apos;m available
+          </button>
+        </div>
+      ))}
+      {others.length > 0 && (
+        <p className="text-[11px] text-slate-500">
+          Past complaints: {others.map((c) => `${c.workerUsername} (${c.status.replace('_', ' ')})`).join(', ')}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -47,7 +135,7 @@ function MyTaskCard({ task, role }) {
     if (window.confirm(`Cancel "${task.title}"?`)) run(() => cancelTask(task.id), 'Request cancelled.')
   }
   const remove = () => {
-    const live = ['pending', 'open'].includes(task.status) ? ' It will also be taken off the feed.' : ''
+    const live = ['pending', 'open', 'hidden'].includes(task.status) ? ' It will also be taken off the feed.' : ''
     if (window.confirm(`Delete "${task.title}" from your profile?${live} This can't be undone.`)) run(() => deleteTask(task.id), 'Request deleted.')
   }
   const withdraw = () => {
@@ -97,6 +185,8 @@ function MyTaskCard({ task, role }) {
           </div>
         )}
 
+        {role === 'poster' && <PosterUnlocks task={task} busy={busy} run={run} />}
+
         {role === 'poster' && task.status === 'accepted' && (
           <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/50 border border-amber-200/80 space-y-1">
             <p className="text-slate-700">
@@ -135,7 +225,7 @@ function MyTaskCard({ task, role }) {
         {role === 'poster' && (
           <div className="flex flex-wrap gap-2">
             {task.status === 'open' && <ShareButton kind="task" item={task} />}
-            {['pending', 'open', 'accepted'].includes(task.status) && (
+            {['pending', 'open', 'hidden', 'accepted'].includes(task.status) && (
               <button type="button" onClick={cancel} disabled={busy} className={`${btn} bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100`}>
                 Cancel request
               </button>

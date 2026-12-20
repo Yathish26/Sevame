@@ -3,6 +3,7 @@ import { useApp } from '../context/app-context.js'
 import { ModalShell } from './Modals.jsx'
 import PhotoViewer from './PhotoViewer.jsx'
 import ShareButton from './ShareButton.jsx'
+import { UnlockContact } from './UnlockContact.jsx'
 
 const urgencyColors = {
   High: 'bg-gradient-to-r from-rose-50 to-pink-50 text-rose-700 border-rose-200/80',
@@ -93,6 +94,16 @@ function JobDetailModal({ job, urgClass, isMine, onClose, onAccept }) {
           )}
         </div>
       </div>
+
+      {!isMine && job.hasContact && (
+        <div className="pt-3 border-t border-slate-100 space-y-2">
+          <p className="text-[11px] text-slate-600">
+            Talk to the poster directly by phone or WhatsApp. Unlocking their number costs <strong>₹{job.unlockFee}</strong> (based on the budget)
+            {job.canUnlock ? ` · ${job.unlocksLeft} unlock${job.unlocksLeft === 1 ? '' : 's'} left right now` : ''}.
+          </p>
+          <UnlockContact job={job} />
+        </div>
+      )}
     </ModalShell>
   )
 }
@@ -181,11 +192,12 @@ function JobCard({ job }) {
             <p className="text-lg font-extrabold text-slate-900">
               ₹{job.reward} <span className="text-[11px] font-normal text-slate-500">(Max ₹{job.maxBudget})</span>
             </p>
+            {!isMine && job.canUnlock && <p className="text-[10px] font-bold text-[#0F5257]">📞 Contact unlock ₹{job.unlockFee}</p>}
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <ShareButton kind="task" item={job} />
             <button type="button" onClick={() => setViewing(true)} className={viewBtn}>
-              View
+              {!isMine && job.canUnlock ? 'View & contact' : 'View'}
             </button>
             {isMine ? (
               <span className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">Your request</span>

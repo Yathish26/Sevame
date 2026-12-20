@@ -30,9 +30,10 @@ export const getReferral = () => read(REF_KEY)
 export const setReferral = (code) => write(REF_KEY, code)
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, data = {}) {
     super(message)
     this.status = status
+    this.data = data // the response body, e.g. the fee quote on a 402
   }
 }
 
@@ -80,7 +81,7 @@ async function request(path, { method = 'GET', body } = {}, session) {
       session.set(null)
       window.dispatchEvent(new Event(session.event))
     }
-    throw new ApiError(data.message || `Request failed (${res.status})`, res.status)
+    throw new ApiError(data.message || `Request failed (${res.status})`, res.status, data)
   }
   return data
 }

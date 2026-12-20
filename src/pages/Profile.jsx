@@ -5,6 +5,7 @@ import { api } from '../lib/api.js'
 import EditProfile from '../components/EditProfile.jsx'
 import { TRUST_RULES } from '../data/demo.js'
 import MyTaskCard from '../components/MyTaskCard.jsx'
+import { MyUnlocks } from '../components/UnlockContact.jsx'
 import ListingCard from '../components/ListingCard.jsx'
 import Masonry from '../components/Masonry.jsx'
 import SignInCard from '../components/SignInCard.jsx'
@@ -314,6 +315,8 @@ function Profile() {
           </div>
         )}
       </div>
+
+      <MyUnlocks />
 
       <MyListings />
     </section>

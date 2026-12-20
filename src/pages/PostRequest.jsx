@@ -4,6 +4,10 @@ import SellForm from '../components/SellForm.jsx'
 import { useApp } from '../context/app-context.js'
 import { CATEGORIES, AREA_GROUPS, SERVICE_TYPE_OTHER } from '../data/demo.js'
 import { compressPhoto, PHOTO_MAX_INPUT_BYTES } from '../lib/photos.js'
+import { unlockFeeFor, UNLOCK_BATCHES, UNLOCK_LIFETIME_MAX } from '../data/gig.js'
+
+// Running totals where a request pauses for the poster to reactivate it: [2, 4] for batches 2 + 2 + 1.
+const UNLOCK_PAUSES = UNLOCK_BATCHES.slice(0, -1).map((_, i) => UNLOCK_BATCHES.slice(0, i + 1).reduce((a, b) => a + b, 0))
 
 // "YYYY-MM-DDTHH:mm" in local time, the format a datetime-local input uses.
 const toLocalInput = (date) => {
@@ -45,6 +49,8 @@ const makeInitial = () => ({
   urgency: 'Normal',
   reward: 250,
   maxLimit: 400,
+  contactPhone: null, // null = not edited yet, so the profile phone is shown; revealed only to workers who pay to unlock it
+  contactConsent: false,
   consent: false,
 })
 
@@ -142,7 +148,7 @@ function ServiceTypePicker({ value, onChange }) {
 }
 
 function PostRequest() {
-  const { postTask, showToast, requireLogin } = useApp()
+  const { postTask, showToast, requireLogin, user } = useApp()
   const navigate = useNavigate()
   // ?type=sell opens the Marketplace "Sell an item" form instead of a help request.
   const [params, setParams] = useSearchParams()
@@ -206,6 +212,15 @@ function PostRequest() {
   }
 
   const publish = async () => {
+    const phone = (form.contactPhone ?? user?.phone ?? '').replace(/[\s-]/g, '')
+    if (!/^\+?\d{10,13}$/.test(phone)) {
+      showToast('Enter a valid contact phone number for workers to reach you.', 'error')
+      return
+    }
+    if (!form.contactConsent) {
+      showToast('Please agree to share your number with workers who unlock it.', 'error')
+      return
+    }
     if (!form.consent) {
       showToast('Please check "I Accept & Proceed" to confirm safety and intermediary terms.', 'error')
       return
@@ -228,6 +243,8 @@ function PostRequest() {
         urgency: form.urgency,
         deadline: form.deadline ? formatDeadline(form.deadline) : 'Tomorrow',
         consent: true,
+        contactPhone: phone,
+        contactConsent: true,
         photo: form.photo || undefined,
       })
       setForm(makeInitial())
@@ -534,6 +551,39 @@ function PostRequest() {
               </div>
             </div>
             <p className="text-[11px] text-slate-500">You can raise the reward later, but never above your maximum spending limit.</p>
+
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-teal-50/70 to-emerald-50/40 border border-teal-200/80 space-y-2.5">
+              <div>
+                <label htmlFor="wizContactPhone" className={labelCls}>
+                  Contact number for workers *
+                </label>
+                <input
+                  id="wizContactPhone"
+                  type="tel"
+                  inputMode="tel"
+                  maxLength={16}
+                  value={form.contactPhone ?? user?.phone ?? ''}
+                  onChange={(e) => update('contactPhone', e.target.value)}
+                  placeholder="e.g. 98450 12345"
+                  className={fieldCls}
+                />
+              </div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                Posting is free. Workers pay Seva Mein <strong>₹{unlockFeeFor(Number(form.reward) || 0)}</strong> (based on your starting reward) to see this number, then
+                call or WhatsApp you. Your request is hidden after {UNLOCK_PAUSES.join(' and again after ')} unlocks and you&apos;re notified each time; reactivate it if you
+                need more workers (at most {UNLOCK_LIFETIME_MAX} in total). Please reply to everyone who contacts you: unanswered workers can complain, and
+                requests reported as &quot;timepass&quot; are suspended with a Trust Score deduction.
+              </p>
+              <label className="flex items-start gap-2.5 text-xs text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.contactConsent}
+                  onChange={(e) => update('contactConsent', e.target.checked)}
+                  className="mt-0.5 accent-[#0F5257] cursor-pointer"
+                />
+                <span>I confirm this number is mine and agree to share it with workers who unlock it.</span>
+              </label>
+            </div>
 
             <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/50 border border-amber-200/80 space-y-2.5 shadow-sm">
               <p className="text-xs font-extrabold uppercase tracking-wider text-amber-950">Mandatory Safety &amp; Intermediary Consent</p>

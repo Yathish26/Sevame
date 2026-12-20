@@ -8,6 +8,7 @@ import { ListingDetailModal, ListingStatus } from '../components/ListingCard.jsx
 import { formatPrice, hasCondition } from '../data/marketplace.js'
 import { PolicyDocument, setCachedPolicy } from '../components/PolicyContent.jsx'
 import { POLICY_DEFAULTS, POLICY_PLACEHOLDERS } from '../data/policyDefaults.js'
+import { TRUST_PENALTIES, NON_RESPONSE_CREDIT_PERCENT, rupees } from '../data/gig.js'
 
 const TABS = [
   { key: 'overview', label: 'Overview', icon: '📊', hint: 'Key numbers at a glance' },
@@ -15,6 +16,7 @@ const TABS = [
   { key: 'users', label: 'Users', icon: '👥', hint: 'Accounts, KYC, trust and bans' },
   { key: 'tasks', label: 'Tasks', icon: '🧰', hint: 'Every posted request' },
   { key: 'marketplace', label: 'Marketplace', icon: '🛒', hint: 'Items people are selling' },
+  { key: 'complaints', label: 'Complaints', icon: '📵', hint: '"Host not responding" reviews & credits' },
   { key: 'tickets', label: 'Tickets', icon: '🎫', hint: 'Support tickets & complaints' },
   { key: 'sos', label: 'SOS Alerts', icon: '🚨', hint: 'Emergency alerts with GPS' },
   { key: 'policies', label: 'Policies', icon: '📜', hint: 'Privacy Policy & Terms text' },
@@ -36,6 +38,11 @@ const CHIP = {
   accepted: 'bg-amber-50 text-amber-900 border-amber-200',
   completed: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   cancelled: 'bg-slate-100 text-slate-600 border-slate-200',
+  hidden: 'bg-amber-50 text-amber-900 border-amber-200',
+  suspended: 'bg-rose-50 text-rose-800 border-rose-200',
+  awaiting_host: 'bg-amber-50 text-amber-900 border-amber-200',
+  host_responded: 'bg-sky-50 text-sky-800 border-sky-200',
+  verified: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   Open: 'bg-amber-50 text-amber-900 border-amber-200',
   'In Progress': 'bg-sky-50 text-sky-800 border-sky-200',
   Resolved: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -164,12 +171,18 @@ function Overview({ goTo }) {
 
   const { users, tasks, rewards, tickets, sos, series } = stats
   const listingsPending = stats.listings?.pending || 0
+  const complaintsToReview = stats.complaints?.toReview || 0
 
   return (
     <div className="space-y-6">
-      {(sos.open > 0 || tickets.Open > 0 || tasks.pending > 0 || listingsPending > 0) && (
+      {(sos.open > 0 || tickets.Open > 0 || tasks.pending > 0 || listingsPending > 0 || complaintsToReview > 0) && (
         <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center gap-3 text-sm text-rose-900">
           <span className="font-extrabold">⚠ Needs attention:</span>
+          {complaintsToReview > 0 && (
+            <button type="button" onClick={() => goTo('complaints')} className="font-bold underline">
+              {complaintsToReview} non-response complaint{complaintsToReview > 1 ? 's' : ''} to review
+            </button>
+          )}
           {listingsPending > 0 && (
             <button type="button" onClick={() => goTo('marketplace')} className="font-bold underline">
               {listingsPending} marketplace listing{listingsPending > 1 ? 's' : ''} awaiting approval
@@ -247,11 +260,11 @@ function UsersTab() {
   const list = usePagedList('/admin/users', 'users', `filter=${filter}&search=${encodeURIComponent(q)}`)
   const [busyId, setBusyId] = useState(null)
 
-  const act = async (u, action, confirmText) => {
+  const act = async (u, action, confirmText, extra = {}) => {
     if (confirmText && !window.confirm(confirmText)) return
     setBusyId(u.id)
     try {
-      const data = await adminApi(`/admin/users/${u.id}`, { method: 'PATCH', body: { action } })
+      const data = await adminApi(`/admin/users/${u.id}`, { method: 'PATCH', body: { action, ...extra } })
       list.setItems((items) => items.map((x) => (x.id === u.id ? data.user : x)))
       showToast(`${u.username}: updated`, 'success')
     } catch (err) {
@@ -333,15 +346,34 @@ function UsersTab() {
                   </button>
                 )}
                 {!isMe && (
-                  <button
-                    type="button"
+                  // One reviewed reason per interaction; the deduction depends on the reason.
+                  <select
+                    value=""
                     disabled={busy}
-                    onClick={() => act(u, 'deductTrust', `Deduct 5 trust points from ${u.username}? Reaching 0 suspends (1st) or bans (2nd).`)}
-                    className={`${smallBtn} bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100`}
+                    aria-label={`Deduct trust from ${u.username}`}
+                    onChange={(e) => {
+                      const p = TRUST_PENALTIES.find((x) => x.key === e.target.value)
+                      if (p) {
+                        act(u, 'deductTrust', `Deduct ${p.points} trust points from ${u.username} (${p.side}: ${p.label})? Reaching 0 suspends (1st) or bans (2nd).`, {
+                          reason: p.key,
+                        })
+                      }
+                    }}
+                    className={`${smallBtn} bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 cursor-pointer`}
                   >
-                    −5 Trust
-                  </button>
+                    <option value="">− Deduct trust…</option>
+                    {['Worker', 'Host'].map((side) => (
+                      <optgroup key={side} label={side}>
+                        {TRUST_PENALTIES.filter((p) => p.side === side).map((p) => (
+                          <option key={p.key} value={p.key}>
+                            {p.label} (−{p.points})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
                 )}
+                {u.credits > 0 && <span className="px-2 py-1.5 text-[11px] font-bold text-emerald-800">Credit {rupees(u.credits)}</span>}
                 {u.trustScore < 30 && (
                   <button type="button" disabled={busy} onClick={() => act(u, 'resetTrust', `Reset ${u.username}'s trust to 30?`)} className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}>
                     Reset trust
@@ -374,8 +406,8 @@ function UsersTab() {
 
 /* ---------------- Tasks ---------------- */
 
-const statusLabel = (s) => (s === 'accepted' ? 'in progress' : s === 'pending' ? 'awaiting approval' : s)
-const canTakeDown = (t) => ['pending', 'open', 'accepted'].includes(t.status)
+const statusLabel = (s) => (s === 'accepted' ? 'in progress' : s === 'pending' ? 'awaiting approval' : s === 'hidden' ? 'temporarily hidden' : s)
+const canTakeDown = (t) => ['pending', 'open', 'hidden', 'accepted'].includes(t.status)
 
 function DetailRow({ label, children }) {
   return (
@@ -430,6 +462,9 @@ function TaskDetailModal({ task: t, onClose, onTakeDown, onDelete }) {
           {t.posterKyc != null && (t.posterKyc ? ' · ✓ KYC' : ' · KYC pending')}
         </DetailRow>
         {t.helper && <DetailRow label="Helper">{t.helper}</DetailRow>}
+        <DetailRow label="Contact">
+          {t.contactPhone ? `${t.contactPhone} · ${t.unlockCount}/5 unlocks · batch ${t.unlockBatch}` : 'No contact number (older request)'}
+        </DetailRow>
         <DetailRow label="Posted">{fmtDate(t.createdAt)}</DetailRow>
       </dl>
 
@@ -513,9 +548,11 @@ function TasksTab() {
           <option value="pending">Awaiting approval</option>
           <option value="rejected">Rejected</option>
           <option value="open">Open</option>
+          <option value="hidden">Temporarily hidden</option>
           <option value="accepted">In progress</option>
           <option value="completed">Completed</option>
           <option value="cancelled">Cancelled</option>
+          <option value="suspended">Suspended (timepass)</option>
         </select>
       </div>
       <p className="text-xs font-semibold text-slate-500">{fmtNum(list.total)} tasks</p>
@@ -936,6 +973,125 @@ function MarketplaceTab() {
       )}
 
       {viewing && <ListingDetailModal listing={asListingCard(viewing)} isMine={false} onClose={closeView} />}
+    </div>
+  )
+}
+
+/* ---------------- Complaints ("Host Not Responding") ---------------- */
+
+const COMPLAINT_FILTERS = [
+  ['host_responded', 'Needs review (host responded)'],
+  ['awaiting_host', 'Waiting for host (12 h)'],
+  ['verified', 'Verified (credited)'],
+  ['rejected', 'Rejected'],
+  ['all', 'All'],
+]
+const complaintLabel = (s) => ({ awaiting_host: 'waiting for host', host_responded: 'host responded', verified: 'verified', rejected: 'rejected' })[s] || s
+const decidedByLabel = (by) =>
+  ({ 'auto:timeout': 'auto — host missed the 12 h window', 'auto:closed': 'auto — host closed without hiring', 'auto:reports': 'auto — reported by 2 workers' })[by] || by
+
+function ComplaintsTab() {
+  const { showToast } = useApp()
+  const [status, setStatus] = useState('host_responded')
+  const list = usePagedList('/admin/complaints', 'complaints', `status=${status}`)
+  const [busyId, setBusyId] = useState(null)
+
+  const decide = async (c, action) => {
+    let body = {}
+    if (action === 'verify') {
+      const credit = Math.round(c.amount * NON_RESPONSE_CREDIT_PERCENT) / 100
+      if (!window.confirm(`Verify this complaint and credit ${rupees(credit)} (${NON_RESPONSE_CREDIT_PERCENT}% of ${rupees(c.amount)}) to ${c.worker}?`)) return
+    } else {
+      const reason = window.prompt('Why is this complaint rejected? The worker will see this.', 'The host responded to the worker.')
+      if (!reason?.trim()) return
+      body = { reason: reason.trim() }
+    }
+    setBusyId(c.id)
+    try {
+      const data = await adminApi(`/admin/complaints/${c.id}/${action}`, { method: 'POST', body })
+      list.setItems((items) => (status === 'all' ? items.map((x) => (x.id === c.id ? { ...x, status: data.status } : x)) : items.filter((x) => x.id !== c.id)))
+      if (status !== 'all') list.setTotal((n) => Math.max(0, n - 1))
+      showToast(data.message, 'success')
+    } catch (err) {
+      showToast(err.message, 'error')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <div className={`${card} p-4 sm:p-6 space-y-4`}>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${fieldCls} sm:w-72`} aria-label="Filter complaints">
+          {COMPLAINT_FILTERS.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+        <p className="text-[11px] text-slate-500">
+          Verified automatically when the host misses the 12-hour window, closes the request without hiring, or 2 workers report the same request. You decide the ones
+          where the host responded. Verifying credits {NON_RESPONSE_CREDIT_PERCENT}% of the fee as platform credit.
+        </p>
+      </div>
+      <p className="text-xs font-semibold text-slate-500">{fmtNum(list.total)} complaints</p>
+
+      <div className="space-y-2.5">
+        {list.items.map((c) => {
+          const open = ['awaiting_host', 'host_responded'].includes(c.status)
+          return (
+            <div key={c.id} className="p-3.5 rounded-2xl border border-slate-200 bg-[#F6F5F2]/60 space-y-2 text-xs">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-900 text-sm break-words">
+                    {c.taskCode} · {c.taskTitle}
+                  </p>
+                  <p className="text-slate-600">
+                    Worker {c.worker} → Host {c.poster}
+                  </p>
+                  <p className="text-slate-500">
+                    Paid {rupees(c.amount)} ({c.method}) on {fmtDate(c.paidAt)} · request is {statusLabel(c.taskStatus)}
+                  </p>
+                </div>
+                <Chip tone={c.status}>{complaintLabel(c.status)}</Chip>
+              </div>
+              <dl>
+                <DetailRow label="Worker says">
+                  {c.note || '—'} <span className="text-slate-400">({fmtDate(c.raisedAt)})</span>
+                </DetailRow>
+                <DetailRow label="Host">
+                  {c.hostRespondedAt ? (
+                    <>
+                      Responded {fmtDate(c.hostRespondedAt)}
+                      {c.hostNote ? `: "${c.hostNote}"` : ''}
+                    </>
+                  ) : (
+                    `No response · deadline ${fmtDate(c.hostDeadline)}`
+                  )}
+                </DetailRow>
+                {c.decidedAt && (
+                  <DetailRow label="Decision">
+                    {complaintLabel(c.status)} by {decidedByLabel(c.decidedBy)} · {fmtDate(c.decidedAt)}
+                    {c.decisionReason ? ` — ${c.decisionReason}` : ''}
+                    {c.creditAmount ? ` · ${rupees(c.creditAmount)} credited` : ''}
+                  </DetailRow>
+                )}
+              </dl>
+              {open && (
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" disabled={busyId === c.id} onClick={() => decide(c, 'verify')} className={`${smallBtn} bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100`}>
+                    Verify &amp; credit
+                  </button>
+                  <button type="button" disabled={busyId === c.id} onClick={() => decide(c, 'reject')} className={`${smallBtn} bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100`}>
+                    Reject
+                  </button>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <ListFooter list={list} />
     </div>
   )
 }
@@ -2535,6 +2691,7 @@ function Admin() {
       {tab === 'users' && <UsersTab />}
       {tab === 'tasks' && <TasksTab />}
       {tab === 'marketplace' && <MarketplaceTab />}
+      {tab === 'complaints' && <ComplaintsTab />}
       {tab === 'tickets' && <TicketsTab />}
       {tab === 'sos' && <SosTab />}
       {tab === 'policies' && <PoliciesTab />}

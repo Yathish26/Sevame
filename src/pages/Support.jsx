@@ -53,7 +53,7 @@ function Support() {
             <span className="text-xs font-extrabold uppercase tracking-wider text-amber-700">Dispute &amp; Safety Resolution</span>
             <h1 className="text-2xl font-extrabold text-slate-900 mt-0.5 font-display">Tickets &amp; Complaints Center</h1>
             <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              Report task disputes, rule violations, Trust Score appeals, or affiliate payout queries. Verified breaches deduct -5 Trust Points or trigger
+              Report task disputes, rule violations, Trust Score appeals, or affiliate payout queries. Verified breaches deduct 4–10 Trust Points (by reason) or trigger
               permanent bans.
             </p>
           </div>

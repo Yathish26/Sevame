@@ -78,7 +78,10 @@ export const BROWSE_AREAS = [{ value: 'All', label: 'All areas' }, ...POST_AREAS
 
 export const TRUST_RULES = [
   ['Hard Cap at 30:', 'Every verified user starts at 30/30 and cannot exceed 30 points.'],
-  ['-5 Deduction:', 'Verified complaints, no-shows, or minor rule breaches deduct 5 points.'],
+  [
+    'Reviewed Deductions:',
+    'One reason per interaction, after review. Worker: cancellation without update −10, property damage −5, late arrival −4, bad behaviour −5. Host: cancellation without update −10, call ignoring −5, extra work given −5, bad behaviour −5, timepass (2 worker reports) −5.',
+  ],
   ['Below 10 Points (Low Trust):', 'Restricted to lowest matching priority and recovery points count at 50% value until back to 10+.'],
   ['Two-Strike Ban:', 'First 0/30 = 30-day suspension. Second 0/30 (or severe illegal breach) = permanent KYC-linked ban.'],
 ]

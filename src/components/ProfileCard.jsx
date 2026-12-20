@@ -66,7 +66,7 @@ export function MetricCards() {
           </div>
         </div>
         <p className="text-[11px] text-slate-500 leading-snug relative z-10">
-          Hard cap 30. -5 per breach; {'<'}10 triggers restricted routing &amp; 50% recovery speed.
+          Hard cap 30. −4 to −10 per reviewed breach; {'<'}10 triggers restricted routing &amp; 50% recovery speed.
         </p>
       </div>
 
