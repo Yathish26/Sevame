@@ -23,7 +23,7 @@ const makeInitial = (phone = '') => ({
 })
 
 // "Sell an item" on the Post page: a Marketplace listing (land, vehicles, second-hand goods).
-// Goes to Admin → Marketplace for approval, then shows on /marketplace.
+// Shows on /marketplace straight away.
 function SellForm() {
   const { user, showToast, requireLogin } = useApp()
   const navigate = useNavigate()
@@ -112,7 +112,12 @@ function SellForm() {
         },
       })
       setForm(makeInitial(userPhone))
-      showToast(`"${data.listing.title}" submitted! It goes live on the Marketplace once our team approves it.`, 'success')
+      showToast(
+        data.listing.status === 'pending'
+          ? `"${data.listing.title}" submitted! It goes live on the Marketplace once our team approves it.`
+          : `"${data.listing.title}" is now live on the Marketplace!`,
+        'success',
+      )
       navigate('/profile#my-listings')
     } catch (err) {
       showToast(err.message, 'error')
@@ -325,7 +330,7 @@ function SellForm() {
         disabled={publishing || photoBusy}
         className="w-full py-3 rounded-full text-sm font-extrabold bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 shadow-lg shadow-amber-500/25 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60"
       >
-        {publishing ? (form.photos.length ? 'Uploading photos…' : 'Submitting…') : 'Submit Listing for Approval'}
+        {publishing ? (form.photos.length ? 'Uploading photos…' : 'Publishing…') : 'Publish Listing'}
       </button>
     </form>
   )

@@ -17,7 +17,7 @@ export const POLICY_DEFAULTS = {
 
 ## 30-Point Trust Score & Uncapped Total Points
 
-**Trust Score (0–30 Hard Cap):** Every KYC-verified user starts at 30/30. Reviewed rule breaches deduct points (see below). Below 10 points, matching priority drops to the lowest tier and recovery points earn at **50% value** until restored to 10+.
+**Trust Score (0–30 Hard Cap):** Every new user starts at 20/30 and earns +1 for each task completed as a helper, up to 30. Reviewed rule breaches deduct points (see below). Below 10 points, matching priority drops to the lowest tier and recovery points earn at **50% value** until restored to 10+.
 
 **Deductions (one reason per interaction, after review):**
 - Worker: cancellation without update −10, property damage −5, late arrival −4, bad behaviour −5.
@@ -26,6 +26,18 @@ export const POLICY_DEFAULTS = {
 **Escalation:** First drop to 0 triggers a **30-day suspension**. A second drop to 0 (or any severe illegal/harassment violation) triggers an irreversible **permanent ban** tied to KYC identity.
 
 **Total Points (Uncapped):** Earned via completed tasks (+5) and verified peer reviews (+10 for 5★), unlocking badges (New Member, Verified Regular, Trusted Pro, Elite Pillar).
+
+## Consent to Share Your Contact Number
+
+By posting a request or a Marketplace listing on Seva Mein, you agree that:
+
+- The contact number you enter is your own, or you have permission to use it.
+- Seva Mein may share this number with users who want to contact you about that post, **only after they have paid the contact-unlock fee** (by online payment or platform credit).
+- Your number is **not shown publicly**. Users who have not paid can't see it.
+- Users who unlock your number may call or message you, including on WhatsApp, about that post.
+- You can stop new unlocks at any time by cancelling the request or removing the listing. Users who have already paid will still have your number.
+
+Users who unlock a number must use it only to contact the person about that post. Sharing it with others, selling it, or using it for spam or harassment is not allowed.
 
 ## Contact Unlock Pricing
 

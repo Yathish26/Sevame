@@ -186,7 +186,6 @@ export function AppProvider({ children }) {
 
   const postTask = useCallback(async (fields) => {
     const data = await api('/tasks', { method: 'POST', body: fields })
-    // New requests wait for admin approval, so they only join the public feed once live.
     if (data.task.status === 'open') setJobs((list) => [data.task, ...list])
     replaceMine('posted', data.task)
     return data.task

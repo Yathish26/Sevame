@@ -291,7 +291,7 @@ function PostRequest() {
           <>
             <div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display">Sell on the Marketplace</h1>
-              <p className="text-xs sm:text-sm text-slate-600 mt-1">Land &amp; property, vehicles or second-hand goods. Listings go live after a quick review.</p>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1">Land &amp; property, vehicles or second-hand goods. Listings go live straight away.</p>
             </div>
             <SellForm />
           </>
@@ -611,7 +611,7 @@ function PostRequest() {
                 disabled={publishing}
                 className="py-3 rounded-full text-sm font-extrabold bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 shadow-lg shadow-amber-500/25 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60"
               >
-                {publishing ? (form.photo ? 'Uploading photo…' : 'Submitting…') : 'Submit for Approval'}
+                {publishing ? (form.photo ? 'Uploading photo…' : 'Publishing…') : 'Publish Request'}
               </button>
             </div>
           </div>

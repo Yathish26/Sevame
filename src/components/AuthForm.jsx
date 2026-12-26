@@ -6,9 +6,16 @@ import ForgotPassword, { CodeInput, useCountdown } from './ForgotPassword.jsx'
 // Same rules as habackend/sevamein/routes/auth.routes.js, checked here first for instant feedback.
 const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE_PATTERN = /^[6-9]\d{9}$/ // Indian mobile number; the form shows a fixed +91 in front
 const MIN_PASSWORD = 6
 
-const EMPTY = { name: '', username: '', email: '', emailCode: '', ref: '', login: '', password: '', confirm: '', agree: false }
+// Keeps only the 10-digit number, also when a pasted or autofilled one includes +91, 91 or a leading 0.
+const phoneDigits = (value) => {
+  const digits = value.replace(/^\s*\+91/, '').replace(/\D/g, '').replace(/^0+/, '')
+  return (digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits).slice(0, 10)
+}
+
+const EMPTY = { name: '', username: '', phone: '', email: '', emailCode: '', ref: '', login: '', password: '', confirm: '', agree: false }
 const REF_PATTERN = /^[A-Za-z0-9]{4,16}$/
 
 const fieldCls = 'field px-3.5 py-2.5 rounded-xl'
@@ -26,6 +33,7 @@ function validate(mode, form, codeSentTo, testMode) {
   if (!USERNAME_PATTERN.test(form.username.replace(/^@/, '').trim().toLowerCase())) {
     errors.username = '3–30 characters: letters, numbers or underscores.'
   }
+  if (!PHONE_PATTERN.test(form.phone)) errors.phone = 'Enter a valid 10-digit mobile number.'
   if (!EMAIL_PATTERN.test(form.email.trim())) errors.email = 'Enter a valid email address.'
   else if (testMode) {
     /* Admin → Panel test mode: no email code needed */
@@ -115,6 +123,7 @@ function AuthForm({ mode, onSwitch, onDone }) {
         await register({
           name: form.name.trim(),
           username: form.username.replace(/^@/, '').trim().toLowerCase(),
+          phone: `+91${form.phone}`,
           email: form.email.trim(),
           emailCode: testMode ? undefined : form.emailCode,
           ref: form.ref.trim().toUpperCase(),
@@ -192,6 +201,31 @@ function AuthForm({ mode, onSwitch, onDone }) {
               className={fieldCls}
             />
             {errors.username && <p className={errorCls}>{errors.username}</p>}
+          </div>
+          <div>
+            <label htmlFor="register-phone" className={labelCls}>
+              Phone number
+            </label>
+            <div className="flex gap-2">
+              <span className="shrink-0 flex items-center px-3.5 rounded-xl border border-slate-200 bg-slate-100 font-bold text-slate-600 select-none">+91</span>
+              {/* No maxLength: it would cut a pasted "+91 98765 43210" before phoneDigits can clean it */}
+              <input
+                id="register-phone"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel"
+                value={form.phone}
+                onChange={(e) => {
+                  setForm((f) => ({ ...f, phone: phoneDigits(e.target.value) }))
+                  setErrors((errs) => ({ ...errs, phone: undefined }))
+                  setServerError('')
+                }}
+                aria-invalid={!!errors.phone}
+                placeholder="9876543210"
+                className={fieldCls}
+              />
+            </div>
+            {errors.phone && <p className={errorCls}>{errors.phone}</p>}
           </div>
           <div>
             <label htmlFor="register-email" className={labelCls}>

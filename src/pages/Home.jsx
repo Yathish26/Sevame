@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/app-context.js'
 import { CATEGORIES, HOME_AREAS } from '../data/demo.js'
+import { SHOW_SOS } from '../data/features.js'
 import JobCard from '../components/JobCard.jsx'
 import Masonry from '../components/Masonry.jsx'
 import { MetricCards, ProfileHeader } from '../components/ProfileCard.jsx'
@@ -13,7 +14,7 @@ function Hero() {
   const navigate = useNavigate()
 
   const shortcuts = [
-    {
+    SHOW_SOS && {
       onClick: () => openModal('sos'),
       cls: 'bg-gradient-to-br from-rose-500/25 to-rose-600/15 hover:from-rose-500/35 hover:to-rose-600/25 border-rose-400/40 hover:shadow-rose-900/30',
       kicker: 'Emergency',
@@ -53,7 +54,7 @@ function Hero() {
       sub: 'Trust Score & Safety Charter',
       subCls: 'text-teal-100/70',
     },
-  ]
+  ].filter(Boolean)
 
   return (
     <div className="rounded-[2rem] bg-gradient-to-br from-[#0A3D40] via-[#0F5257] to-[#062B2E] text-white p-6 sm:p-9 lg:p-10 shadow-2xl relative overflow-hidden border border-teal-600/40 ring-1 ring-white/10">
@@ -101,7 +102,7 @@ function Hero() {
               key={s.title}
               type="button"
               onClick={s.onClick}
-              className={`group p-4 rounded-2xl border text-left transition-all hover:scale-[1.03] hover:shadow-xl backdrop-blur-sm ${s.cls}`}
+              className={`group last:odd:col-span-2 p-4 rounded-2xl border text-left transition-all hover:scale-[1.03] hover:shadow-xl backdrop-blur-sm ${s.cls}`}
             >
               <span className={`text-xs font-extrabold uppercase tracking-wider ${s.kickerCls}`}>{s.kicker}</span>
               <p className="text-sm sm:text-base font-bold text-white mt-1 flex items-center gap-1.5">

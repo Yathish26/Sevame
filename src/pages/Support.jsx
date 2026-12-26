@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useApp } from '../context/app-context.js'
+import { SHOW_SOS } from '../data/features.js'
 
 const TICKET_TYPES = [
   'Task Dispute / No-Show',
@@ -142,7 +143,7 @@ function Support() {
           <div className="bg-gradient-to-br from-rose-50 to-pink-50/50 rounded-[1.75rem] border border-rose-200/80 p-6 space-y-4 shadow-lg shadow-rose-200/30">
             <div className="flex items-center gap-2.5">
               <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-600 to-rose-700 text-white flex items-center justify-center text-xs font-extrabold shadow-md animate-pulse shrink-0">
-                SOS
+                {SHOW_SOS ? 'SOS' : EMERGENCY_NUMBER}
               </span>
               <div>
                 <h2 className="text-lg font-extrabold text-rose-950 font-display">Emergency &amp; Field Safety</h2>
@@ -150,8 +151,9 @@ function Support() {
               </div>
             </div>
             <p className="text-xs sm:text-sm text-rose-900/90 leading-relaxed">
-              If you ever feel unsafe during an in-person handover or task, leave the location immediately, dial <strong>{EMERGENCY_NUMBER} (India Emergency)</strong>, and
-              trigger the Seva Mein GPS safety log.
+              If you ever feel unsafe during an in-person handover or task, leave the location immediately and dial{' '}
+              <strong>{EMERGENCY_NUMBER} (India Emergency)</strong>
+              {SHOW_SOS ? ', then trigger the Seva Mein GPS safety log.' : '.'}
             </p>
             <div className="flex flex-wrap gap-2.5">
               <a
@@ -160,13 +162,15 @@ function Support() {
               >
                 Call {EMERGENCY_NUMBER} Emergency
               </a>
-              <button
-                type="button"
-                onClick={() => openModal('sos')}
-                className="px-4 py-2.5 rounded-xl text-xs font-extrabold bg-white/80 border border-rose-300 text-rose-900 hover:bg-rose-100 transition-colors"
-              >
-                Log GPS &amp; Alert Support
-              </button>
+              {SHOW_SOS && (
+                <button
+                  type="button"
+                  onClick={() => openModal('sos')}
+                  className="px-4 py-2.5 rounded-xl text-xs font-extrabold bg-white/80 border border-rose-300 text-rose-900 hover:bg-rose-100 transition-colors"
+                >
+                  Log GPS &amp; Alert Support
+                </button>
+              )}
             </div>
           </div>
 

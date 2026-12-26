@@ -12,7 +12,6 @@ import { TRUST_PENALTIES, NON_RESPONSE_CREDIT_PERCENT, rupees } from '../data/gi
 
 const TABS = [
   { key: 'overview', label: 'Overview', icon: '📊', hint: 'Key numbers at a glance' },
-  { key: 'approvals', label: 'Approvals', icon: '✅', hint: 'Requests & listings waiting for review' },
   { key: 'users', label: 'Users', icon: '👥', hint: 'Accounts, KYC, trust and bans' },
   { key: 'tasks', label: 'Tasks', icon: '🧰', hint: 'Every posted request' },
   { key: 'marketplace', label: 'Marketplace', icon: '🛒', hint: 'Items people are selling' },
@@ -189,7 +188,7 @@ function Overview({ goTo }) {
             </button>
           )}
           {tasks.pending > 0 && (
-            <button type="button" onClick={() => goTo('approvals')} className="font-bold underline">
+            <button type="button" onClick={() => goTo('tasks')} className="font-bold underline">
               {tasks.pending} request{tasks.pending > 1 ? 's' : ''} awaiting approval
             </button>
           )}
@@ -217,7 +216,7 @@ function Overview({ goTo }) {
         <Stat
           label="Total tasks"
           value={fmtNum(tasks.total)}
-          hint={`+${fmtNum(tasks.new7d)} in last 7 days · ${fmtNum(tasks.pending)} awaiting approval · ${fmtNum(tasks.rejected)} rejected`}
+          hint={`+${fmtNum(tasks.new7d)} in last 7 days${tasks.pending ? ` · ${fmtNum(tasks.pending)} awaiting approval` : ''} · ${fmtNum(tasks.rejected)} rejected`}
           tone="text-[#0F5257]"
         />
         <Stat label="Open" value={fmtNum(tasks.open)} hint={`₹${fmtNum(rewards.open)} in rewards`} />
@@ -252,8 +251,90 @@ const USER_FILTERS = [
   ['admins', 'Admins'],
 ]
 
+// A user's activity log, with delete per entry or all at once. Points, trust and credits stay as they are.
+// `onCount(n)` reports how many entries are left after a delete.
+function UserActivityModal({ user: u, onClose, onCount }) {
+  const { showToast } = useApp()
+  const [items, setItems] = useState(null) // null = loading
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const path = `/admin/users/${u.id}/activity`
+
+  useEffect(() => {
+    let active = true
+    adminApi(path)
+      .then((data) => active && setItems(data.activity))
+      .catch((err) => active && setError(err.message))
+    return () => {
+      active = false
+    }
+  }, [path])
+
+  const remove = async (confirmText, url, body, keep) => {
+    if (!window.confirm(confirmText)) return
+    setBusy(true)
+    try {
+      const data = await adminApi(url, { method: 'DELETE', body })
+      const left = items.filter(keep)
+      setItems(left)
+      onCount(left.length)
+      showToast(data.message, 'success')
+    } catch (err) {
+      showToast(err.message, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const removeOne = (a) =>
+    remove(`Delete this activity?\n\n"${a.label}"\n\nThis cannot be undone.`, `${path}/entry`, { label: a.label, at: a.at }, (x) => x.label !== a.label || x.at !== a.at)
+
+  const removeAll = () => remove(`Delete ALL activity of ${u.username}?\n\nThis cannot be undone.`, path, undefined, () => false)
+
+  return (
+    <ModalShell title={`Activity · ${u.username}`} onClose={onClose} size="max-w-lg">
+      <p className="text-xs text-slate-500">Deleting activity only removes it from the user&apos;s profile. Their points, trust and credits don&apos;t change.</p>
+
+      {error ? (
+        <p className="text-sm text-rose-700">{error}</p>
+      ) : !items ? (
+        <p className="text-center text-xs text-slate-500">Loading…</p>
+      ) : items.length === 0 ? (
+        <p className="text-center text-sm text-slate-500 py-6">No activity.</p>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-slate-500">{fmtNum(items.length)} entries</p>
+            <button type="button" disabled={busy} onClick={removeAll} className={`${smallBtn} bg-rose-700 text-white hover:bg-rose-800`}>
+              Delete all
+            </button>
+          </div>
+          <ul className="space-y-2">
+            {items.map((a, i) => (
+              <li key={`${a.at}-${i}`} className="p-3 rounded-xl border border-slate-200 bg-[#F6F5F2]/60 flex items-start justify-between gap-3 text-xs">
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-800 break-words">{a.label}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {fmtDate(a.at)}
+                    {a.points > 0 && ` · +${a.points} pts`}
+                  </p>
+                </div>
+                <button type="button" disabled={busy} onClick={() => removeOne(a)} className={`${smallBtn} shrink-0 bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100`}>
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </ModalShell>
+  )
+}
+
 function UsersTab() {
   const { showToast, user: me } = useApp()
+  const [activityUser, setActivityUser] = useState(null) // user whose activity log is open
+  const closeActivity = useCallback(() => setActivityUser(null), [])
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const q = useDebounced(search)
@@ -336,6 +417,9 @@ function UsersTab() {
               </div>
 
               <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => setActivityUser(u)} className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}>
+                  Activity{u.activityCount != null && ` (${fmtNum(u.activityCount)})`}
+                </button>
                 {u.kycVerified ? (
                   <button type="button" disabled={busy} onClick={() => act(u, 'revokeKyc', `Revoke KYC for ${u.username}?`)} className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}>
                     Revoke KYC
@@ -400,6 +484,13 @@ function UsersTab() {
         })}
       </div>
       <ListFooter list={list} />
+      {activityUser && (
+        <UserActivityModal
+          user={activityUser}
+          onClose={closeActivity}
+          onCount={(n) => list.setItems((items) => items.map((x) => (x.id === activityUser.id ? { ...x, activityCount: n } : x)))}
+        />
+      )}
     </div>
   )
 }
@@ -507,6 +598,18 @@ function TasksTab() {
     }
   }
 
+  // New tasks go live straight away; this is only for older ones still waiting from when approval was needed.
+  const publish = async (t) => {
+    try {
+      const data = await adminApi(`/admin/tasks/${encodeURIComponent(t.id)}/approve`, { method: 'POST' })
+      list.setItems((items) => items.map((x) => (x.id === t.id ? { ...x, status: data.status } : x)))
+      refreshJobs()
+      showToast(data.message, 'success')
+    } catch (err) {
+      showToast(err.message, 'error')
+    }
+  }
+
   // Removes the task from the database for good (any status).
   const remove = async (t) => {
     if (!window.confirm(`Delete ${t.id} "${t.title}" permanently?\n\nIt will be removed from the database for everyone. This cannot be undone.`)) return
@@ -527,6 +630,12 @@ function TasksTab() {
       View
     </button>
   )
+  const publishBtn = (t) =>
+    t.status === 'pending' && (
+      <button type="button" onClick={() => publish(t)} className={`${smallBtn} bg-emerald-600 text-white hover:bg-emerald-700`}>
+        Publish
+      </button>
+    )
   const takeDownBtn = (t) =>
     canTakeDown(t) && (
       <button type="button" onClick={() => cancel(t)} className={`${smallBtn} bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100`}>
@@ -580,6 +689,7 @@ function TasksTab() {
             </p>
             <div className="flex flex-wrap gap-1.5 pt-0.5">
               {viewBtn(t)}
+              {publishBtn(t)}
               {takeDownBtn(t)}
               {deleteBtn(t)}
             </div>
@@ -629,6 +739,7 @@ function TasksTab() {
                 <td className="py-2.5 px-2 text-right">
                   <div className="flex justify-end gap-1.5">
                     {viewBtn(t)}
+                    {publishBtn(t)}
                     {takeDownBtn(t)}
                     {deleteBtn(t)}
                   </div>
@@ -645,171 +756,20 @@ function TasksTab() {
   )
 }
 
-/* ---------------- Approvals ---------------- */
-
-// New requests wait here (status "pending") until an admin approves them onto the public feed.
-function ApprovalsTab() {
-  const { showToast, refreshJobs } = useApp()
-  const list = usePagedList('/admin/tasks', 'tasks', 'status=pending')
-  const [busyId, setBusyId] = useState(null)
-  const [rejecting, setRejecting] = useState(null) // task id whose reject form is open
-  const [reason, setReason] = useState('')
-
-  const drop = (id) => list.setItems((items) => items.filter((x) => x.id !== id))
-
-  const approve = async (t) => {
-    setBusyId(t.id)
-    try {
-      const data = await adminApi(`/admin/tasks/${encodeURIComponent(t.id)}/approve`, { method: 'POST' })
-      drop(t.id)
-      refreshJobs() // show it on the public feed straight away
-      showToast(data.message, 'success')
-    } catch (err) {
-      showToast(err.message, 'error')
-      if (err.status === 409) drop(t.id) // already handled elsewhere
-    } finally {
-      setBusyId(null)
-    }
-  }
-
-  const reject = async (t) => {
-    setBusyId(t.id)
-    try {
-      const data = await adminApi(`/admin/tasks/${encodeURIComponent(t.id)}/reject`, { method: 'POST', body: { reason: reason.trim() } })
-      drop(t.id)
-      setRejecting(null)
-      setReason('')
-      showToast(data.message, 'success')
-    } catch (err) {
-      showToast(err.message, 'error')
-      if (err.status === 409) drop(t.id)
-    } finally {
-      setBusyId(null)
-    }
-  }
-
-  return (
-    <div className={`${card} p-4 sm:p-6 space-y-4`}>
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-extrabold text-slate-900 font-display">Requests awaiting approval</h2>
-          <p className="text-xs text-slate-600">Approved requests go live on the public feed. Rejected ones stay private, and the poster sees your reason.</p>
-        </div>
-        <button type="button" onClick={list.reload} className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}>
-          Refresh
-        </button>
-      </div>
-      <p className="text-xs font-semibold text-slate-500">{fmtNum(list.total)} pending</p>
-
-      <div className="space-y-3">
-        {list.items.map((t) => {
-          const busy = busyId === t.id
-          return (
-            <div key={t.id} className="p-4 rounded-2xl border border-violet-200 bg-violet-50/40 space-y-3">
-              <div className="flex flex-col sm:flex-row gap-4">
-                {t.photoMediumUrl && (
-                  <a href={t.photoUrl || t.photoMediumUrl} target="_blank" rel="noreferrer" className="shrink-0" aria-label="Open the reference photo">
-                    <img src={t.photoMediumUrl} alt="" loading="lazy" className="w-full sm:w-40 h-40 object-cover rounded-xl border border-slate-200 bg-slate-100" />
-                  </a>
-                )}
-                <div className="min-w-0 flex-1 space-y-1.5 text-xs">
-                  <p className="font-extrabold text-slate-900 text-sm">{t.title}</p>
-                  <p className="text-slate-500">
-                    {t.id} · {t.category} · {t.urgency} urgency · submitted {fmtDate(t.createdAt)}
-                  </p>
-                  <p className="text-slate-800 whitespace-pre-wrap break-words">{t.description}</p>
-                  <div className="flex flex-wrap gap-1.5 pt-1 font-bold">
-                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200">📍 {t.area} · {t.coverageKm} km</span>
-                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200">
-                      ₹{fmtNum(t.reward)} (max ₹{fmtNum(t.maxBudget ?? t.reward)})
-                    </span>
-                    {t.deadline && <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200">⏰ {t.deadline}</span>}
-                  </div>
-                  <p className="text-slate-700 pt-1">
-                    Posted by <strong>{t.poster}</strong>
-                    {t.posterTrust != null && ` · Trust ${t.posterTrust}/30`}
-                    {t.posterKyc ? ' · ✓ KYC' : ' · KYC pending'}
-                  </p>
-                </div>
-              </div>
-
-              {rejecting === t.id ? (
-                <div className="space-y-2">
-                  <label htmlFor={`reject-${t.id}`} className="block text-xs font-bold text-slate-700">
-                    Reason (shown to the poster, optional)
-                  </label>
-                  <textarea
-                    id={`reject-${t.id}`}
-                    rows={2}
-                    maxLength={300}
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    placeholder="e.g., Prohibited item, missing details, unsafe venue…"
-                    className={`${fieldCls} w-full text-xs`}
-                  />
-                  <div className="flex flex-wrap gap-1.5">
-                    <button type="button" disabled={busy} onClick={() => reject(t)} className={`${smallBtn} bg-rose-700 text-white hover:bg-rose-800`}>
-                      {busy ? 'Rejecting…' : 'Confirm reject'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setRejecting(null)
-                        setReason('')
-                      }}
-                      className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  <button type="button" disabled={busy} onClick={() => approve(t)} className={`${smallBtn} bg-emerald-600 text-white hover:bg-emerald-700`}>
-                    {busy ? 'Approving…' : '✓ Approve & publish'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setRejecting(t.id)
-                      setReason('')
-                    }}
-                    className={`${smallBtn} bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100`}
-                  >
-                    ✕ Reject
-                  </button>
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
-      {list.status === 'ready' && list.items.length === 0 ? (
-        <p className="text-center text-sm text-slate-500 py-6">🎉 No requests waiting for approval.</p>
-      ) : (
-        <ListFooter list={list} />
-      )}
-    </div>
-  )
-}
-
 /* ---------------- Marketplace ---------------- */
 
 // Admin rows -> the shape ListingDetailModal expects.
 const asListingCard = (l) => ({ ...l, sellerName: l.seller, sellerUsername: '', sellerTrust: l.sellerTrust ?? '—' })
 
-// Sale listings: approve new ones onto /marketplace, reject with a reason, or take down live ones.
+// Sale listings. New ones go live straight away and can be taken down here; "Publish" is only for older ones
+// still waiting from when approval was needed.
 function MarketplaceTab() {
   const { showToast } = useApp()
   const [search, setSearch] = useState('')
-  const [status, setStatus] = useState('pending')
+  const [status, setStatus] = useState('')
   const q = useDebounced(search)
   const list = usePagedList('/admin/listings', 'listings', `status=${status}&search=${encodeURIComponent(q)}`)
   const [busyId, setBusyId] = useState(null)
-  const [rejecting, setRejecting] = useState(null)
-  const [reason, setReason] = useState('')
   const [viewingId, setViewingId] = useState(null)
   const viewing = list.items.find((x) => x.id === viewingId)
   const closeView = useCallback(() => setViewingId(null), [])
@@ -823,15 +783,8 @@ function MarketplaceTab() {
     if (action === 'remove' && !window.confirm(`Take down ${l.id} "${l.title}"?`)) return
     setBusyId(l.id)
     try {
-      const data = await adminApi(`/admin/listings/${encodeURIComponent(l.id)}/${action}`, {
-        method: 'POST',
-        body: action === 'reject' ? { reason: reason.trim() } : undefined,
-      })
+      const data = await adminApi(`/admin/listings/${encodeURIComponent(l.id)}/${action}`, { method: 'POST' })
       setRowStatus(l.id, data.status || (action === 'remove' ? 'removed' : l.status))
-      if (action === 'reject') {
-        setRejecting(null)
-        setReason('')
-      }
       showToast(data.message, 'success')
     } catch (err) {
       showToast(err.message, 'error')
@@ -845,7 +798,7 @@ function MarketplaceTab() {
     <div className={`${card} p-4 sm:p-6 space-y-4`}>
       <div>
         <h2 className="text-lg font-extrabold text-slate-900 font-display">Marketplace listings</h2>
-        <p className="text-xs text-slate-600">Approved listings go live on /marketplace. Rejected ones stay private and the seller sees your reason.</p>
+        <p className="text-xs text-slate-600">Listings go live on /marketplace as soon as they are posted. Take down any that break the rules.</p>
       </div>
       <div className="flex flex-col sm:flex-row gap-3">
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search ID, title, area or category…" className={fieldCls} aria-label="Search listings" />
@@ -901,76 +854,26 @@ function MarketplaceTab() {
                 </div>
               </div>
 
-              {rejecting === l.id ? (
-                <div className="space-y-2">
-                  <label htmlFor={`lreject-${l.id}`} className="block text-xs font-bold text-slate-700">
-                    Reason (shown to the seller, optional)
-                  </label>
-                  <textarea
-                    id={`lreject-${l.id}`}
-                    rows={2}
-                    maxLength={300}
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    placeholder="e.g., Missing ownership details, prohibited item, misleading photos…"
-                    className={`${fieldCls} w-full text-xs`}
-                  />
-                  <div className="flex flex-wrap gap-1.5">
-                    <button type="button" disabled={busy} onClick={() => act(l, 'reject')} className={`${smallBtn} bg-rose-700 text-white hover:bg-rose-800`}>
-                      {busy ? 'Rejecting…' : 'Confirm reject'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setRejecting(null)
-                        setReason('')
-                      }}
-                      className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => setViewingId(l.id)} className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}>
-                    View
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => setViewingId(l.id)} className={`${smallBtn} bg-white border border-slate-200 hover:bg-slate-100`}>
+                  View
+                </button>
+                {l.status === 'pending' && (
+                  <button type="button" disabled={busy} onClick={() => act(l, 'approve')} className={`${smallBtn} bg-emerald-600 text-white hover:bg-emerald-700`}>
+                    Publish
                   </button>
-                  {l.status === 'pending' && (
-                    <>
-                      <button type="button" disabled={busy} onClick={() => act(l, 'approve')} className={`${smallBtn} bg-emerald-600 text-white hover:bg-emerald-700`}>
-                        {busy ? 'Approving…' : '✓ Approve & publish'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          setRejecting(l.id)
-                          setReason('')
-                        }}
-                        className={`${smallBtn} bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100`}
-                      >
-                        ✕ Reject
-                      </button>
-                    </>
-                  )}
-                  {l.status === 'active' && (
-                    <button type="button" disabled={busy} onClick={() => act(l, 'remove')} className={`${smallBtn} bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100`}>
-                      Take down
-                    </button>
-                  )}
-                </div>
-              )}
+                )}
+                {['pending', 'active'].includes(l.status) && (
+                  <button type="button" disabled={busy} onClick={() => act(l, 'remove')} className={`${smallBtn} bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100`}>
+                    Take down
+                  </button>
+                )}
+              </div>
             </div>
           )
         })}
       </div>
-      {list.status === 'ready' && list.items.length === 0 && status === 'pending' ? (
-        <p className="text-center text-sm text-slate-500 py-6">🎉 No listings waiting for approval.</p>
-      ) : (
-        <ListFooter list={list} />
-      )}
+      <ListFooter list={list} />
 
       {viewing && <ListingDetailModal listing={asListingCard(viewing)} isMine={false} onClose={closeView} />}
     </div>
@@ -2687,7 +2590,6 @@ function Admin() {
         </div>
 
       {tab === 'overview' && <Overview goTo={goTo} />}
-      {tab === 'approvals' && <ApprovalsTab />}
       {tab === 'users' && <UsersTab />}
       {tab === 'tasks' && <TasksTab />}
       {tab === 'marketplace' && <MarketplaceTab />}

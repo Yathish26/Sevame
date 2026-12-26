@@ -1,5 +1,6 @@
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useApp } from '../context/app-context.js'
+import { SHOW_SOS } from '../data/features.js'
 
 const links = [
   { to: '/', label: 'Home' },
@@ -93,6 +94,7 @@ function Navbar() {
               <span className="sm:hidden">Ticket</span>
             </button>
 
+            {SHOW_SOS && (
             <button
               type="button"
               onClick={() => openModal('sos')}
@@ -104,6 +106,7 @@ function Navbar() {
               </svg>
               <span>SOS</span>
             </button>
+            )}
           </div>
         </div>
       </div>

@@ -27,7 +27,7 @@ export const ROUTE_SEO = {
   '/support': {
     title: 'Help, Safety & Support | Seva Mein Mangaluru',
     description:
-      'Get help with your Seva Mein account, tasks and payments. Raise a support ticket, use the SOS safety feature or contact our grievance officer.',
+      'Get help with your Seva Mein account, tasks and payments. Raise a support ticket or contact our grievance officer.',
   },
   '/affiliate': {
     title: 'Affiliate Dashboard — Refer & Earn 10% | Seva Mein',

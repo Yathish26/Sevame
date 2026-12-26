@@ -77,7 +77,7 @@ export const POST_AREAS = AREA_GROUPS.flatMap((g) => g.areas)
 export const BROWSE_AREAS = [{ value: 'All', label: 'All areas' }, ...POST_AREAS]
 
 export const TRUST_RULES = [
-  ['Hard Cap at 30:', 'Every verified user starts at 30/30 and cannot exceed 30 points.'],
+  ['Start at 20, Hard Cap at 30:', 'Every new user starts at 20/30, earns +1 per task completed as a helper, and cannot exceed 30 points.'],
   [
     'Reviewed Deductions:',
     'One reason per interaction, after review. Worker: cancellation without update −10, property damage −5, late arrival −4, bad behaviour −5. Host: cancellation without update −10, call ignoring −5, extra work given −5, bad behaviour −5, timepass (2 worker reports) −5.',
